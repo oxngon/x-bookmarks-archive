@@ -8,7 +8,9 @@ A browser extension that takes a snapshot of your bookmarks and writes three fil
 - **`bookmarks.json`** — flat records (text, author, dates, media URLs, likes, category).
 - **`bookmarks.csv`** — the same, for spreadsheets.
 
-No account, no server, no telemetry, no API key. Everything runs in your browser.
+No account, no server, no telemetry, no data collection, no API key. Free, open source (MIT),
+everything runs in your browser — the only network call it can ever make is the AI endpoint you
+configure yourself, and only if you turn that on.
 
 X's own data export does not include bookmarks, and the official API stops at 800 of them.
 This reads the same timeline your browser already loads.
@@ -26,8 +28,13 @@ git clone https://github.com/oxngon/x-bookmarks-archive
 3. Open `x.com/i/history` and click the **Bookmarks** tab (or the old `x.com/i/bookmarks`)
 4. Click the extension icon → **Start capture** → keep that tab in front
 
+The button follows you: on any other page it says **Open x.com bookmarks** (opens a tab), on
+X but not on your bookmarks it says **Go to bookmarks**, and on the bookmarks page it becomes
+**Start capture**.
+
 The page scrolls itself. When it reaches the end the popup says *Done*. Then
-**Build archive** (or JSON / CSV).
+**Build archive** — it opens in a new tab and saves `bookmarks.html` to Downloads (JSON / CSV
+are one click away next to it).
 
 Re-running merges: posts already captured are not duplicated, new ones are added. It is a
 snapshot, not a sync — run it again whenever you want a fresh one.

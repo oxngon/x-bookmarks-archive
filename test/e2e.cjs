@@ -63,6 +63,7 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     await client.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
 
     await mock.bringToFront();
+    await sleep(1200);   // let the popup notice it is on a bookmarks route
     await popup.evaluate(() => document.querySelector('#primary').click());
 
     // wait for the capture to finish (driver stops after 4 stalls of 2.2s)
@@ -134,6 +135,7 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     // second run must be idempotent: nothing added
     const before = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
     await mock.bringToFront();
+    await sleep(1200);
     await popup.evaluate(() => document.querySelector('#primary').click());
     for (let i = 0; i < 60; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (/^done/i.test(s)) break; }
     const after = await popup.evaluate(() => Number(document.querySelector('#count').textContent));

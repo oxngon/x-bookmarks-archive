@@ -80,7 +80,8 @@
       window.postMessage({ __xb: 1, cmd: 'stop' }, '*');
       sendResponse({ ok: true });
     } else if (msg.cmd === 'status') {
-      sendResponse({ ok: true, count: records.size, last });
+      const route = /^\/i\/(history|bookmarks)/.test(location.pathname);
+      sendResponse({ ok: true, count: records.size, last, route });
     } else if (msg.cmd === 'clear') {
       records = new Map();
       last = { phase: 'idle', rounds: 0, payloads: 0, ended: false };

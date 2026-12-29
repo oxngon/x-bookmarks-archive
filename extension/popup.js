@@ -10,6 +10,7 @@ let meta = {};
 let tabId = null;
 let tabUrl = '';
 let running = false;
+let mode = 'openx';
 
 /* ---------- helpers ---------- */
 
@@ -38,20 +39,34 @@ async function refresh() {
   $('#last').textContent = meta.updated_at
     ? 'last snapshot ' + fmtDate(meta.updated_at)
     : 'no snapshot yet';
-  const onHistory = /\/(i\/history|i\/bookmarks)/.test(tabUrl || '');
-  $('#hint').textContent = onHistory
-    ? 'Ready — keep this tab in front while it scrolls.'
-    : 'Open x.com/i/history first.';
+  const u = tabUrl || '';
+  const onX = /^https:\/\/(x|twitter)\.com\//.test(u);
+  const onHistory = onX && /\/(i\/history|i\/bookmarks)/.test(u);
+  setMode(onHistory ? 'ready' : onX ? 'goto' : 'openx');
   $('#html').disabled = !records.length;
   for (const id of ['#json', '#csv']) $(id).classList.toggle('off', !records.length);
-  $('#hint').style.color = records.length && !onHistory ? 'var(--faint)' : '';
+}
+
+// What the primary button should do, based on where the tab is right now.
+function setMode(m) {
+  mode = m;
+  const hint = {
+    openx: 'No bookmarks tab open — this will open one.',
+    goto: 'You are on X, but not on your bookmarks page.',
+    ready: 'Ready — keep this tab in front while it scrolls.',
+  }[m];
+  $('#hint').textContent = running ? 'Capturing — keep this tab in front.' : hint;
+  if (!running) {
+    $('#primary').textContent = m === 'openx' ? 'Open x.com bookmarks' : m === 'goto' ? 'Go to bookmarks' : 'Start capture';
+    $('#primary').classList.remove('stop');
+  }
 }
 
 function setRunning(on) {
   running = on;
   const b = $('#primary');
-  b.textContent = on ? 'Stop capture' : 'Start capture';
-  b.classList.toggle('stop', on);
+  if (on) { b.textContent = 'Stop capture'; b.classList.add('stop'); }
+  else { b.classList.remove('stop'); setMode(mode); }
   $('#bar').classList.toggle('run', on);
   if (!on) $('#bar').querySelector('i').style.width = '';
 }
@@ -68,10 +83,15 @@ async function send(cmd) {
 }
 
 async function poll() {
+  // follow whichever tab is in front
+  const [cur] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (cur) { tabId = cur.id; if (cur.url && cur.url !== tabUrl) { tabUrl = cur.url; refresh(); } }
   if (tabId == null) return;
   try {
     const st = await chrome.tabs.sendMessage(tabId, { cmd: 'status' });
     if (!st || !st.last) return;
+    // the page itself says whether it is a bookmarks route — better than guessing from the URL
+    if (!running && st.route !== undefined) setMode(st.route ? 'ready' : 'goto');
     const l = st.last;
     if (l.phase === 'starting' || l.phase === 'start' || l.phase === 'scroll' || l.phase === 'capture') {
       setRunning(true);
@@ -84,7 +104,10 @@ async function poll() {
       setStatus(`Done — ${st.count} posts${tail}`);
       refresh();
     }
-  } catch (_) { /* tab navigated */ }
+  } catch (_) {
+    // no content script here: not an X page at all
+    if (!running) setMode('openx');
+  }
 }
 
 /* ---------- exports ---------- */
@@ -98,8 +121,10 @@ async function buildHtml() {
       title: 'X bookmarks',
       meta: { count: records.length, captured_at: meta.updated_at || null, prev_at: meta.prev_at || null },
     });
+    await chrome.storage.local.set({ xb_html: html });
     download('bookmarks.html', html, 'text/html');
-    setStatus(`Archive built — ${records.length} posts`);
+    chrome.tabs.create({ url: chrome.runtime.getURL('open.html') });
+    setStatus(`Archive built — opened in a new tab, saved to Downloads.`);
   } catch (e) {
     setStatus('Build failed: ' + e.message);
   }
@@ -238,8 +263,21 @@ async function main() {
   await loadAi();
 
   $('#primary').onclick = async () => {
-    if (running) { await send('stop'); setRunning(false); setStatus('Stopped — captured posts are kept.'); }
-    else { setStatus('Starting…'); await send('start'); }
+    if (running) { await send('stop'); setRunning(false); setStatus('Stopped — captured posts are kept.'); return; }
+    if (mode === 'openx') {
+      const t = await chrome.tabs.create({ url: 'https://x.com/i/history' });
+      tabId = t.id; tabUrl = t.url || 'https://x.com/i/history';
+      setStatus('Opened — pick the Bookmarks tab, then press Start capture.');
+      setTimeout(refresh, 1200);
+      return;
+    }
+    if (mode === 'goto') {
+      await chrome.tabs.update(tabId, { url: 'https://x.com/i/history' });
+      setStatus('Opening your bookmarks…');
+      setTimeout(refresh, 1500);
+      return;
+    }
+    setStatus('Starting…'); await send('start');
   };
 
   $('#html').onclick = buildHtml;
