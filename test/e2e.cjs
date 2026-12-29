@@ -1,14 +1,15 @@
 // test/e2e.cjs — real Chromium, real extension, mock X timeline.
 // Run from the scratch dir that has puppeteer-core installed:
-//   NODE_PATH=/root/.hermes/cache/scratch/xb-test/node_modules node test/e2e.cjs
+//   CHROME=/path/to/chromium FIX=/path/to/bookmarks-raw.json NODE_PATH=... node test/e2e.cjs
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const puppeteer = require('puppeteer-core');
 
 const EXT = path.resolve(__dirname, '..', 'extension');
-const CHROME = process.env.CHROME || '/root/.hermes/tools/chromium-1254/chrome-linux64/chrome';
-const DL = process.env.DL || '/root/.hermes/cache/scratch/xb-dl';
+const os = require('node:os');
+const CHROME = process.env.CHROME || '/usr/bin/chromium';
+const DL = process.env.DL || path.join(os.tmpdir(), 'xb-dl');
 const PORT = 8899;
 
 function extId(p) {

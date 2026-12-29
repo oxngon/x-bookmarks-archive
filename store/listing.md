@@ -75,7 +75,7 @@ Capture the user's own X bookmarks into a local, searchable offline archive (HTM
   optional AI classification, post text is sent to the endpoint the user configured — disclosed
   in the listing and the privacy policy.
 - Privacy policy URL: https://github.com/oxngon/x-bookmarks-archive/blob/main/PRIVACY.md
-- Screenshots: store/screenshot-1.png, store/screenshot-2.png, store/screenshot-3.png (1280×800)
+- Screenshots: 3 × 1280×800 — kept out of the repo (they show a real library)
 - Icon: extension/icons/icon128.png
 
 ## Trademark note (not for the dashboard)

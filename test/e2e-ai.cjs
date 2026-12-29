@@ -7,8 +7,9 @@ const crypto = require('node:crypto');
 const puppeteer = require('puppeteer-core');
 
 const EXT = path.resolve(__dirname, '..', 'extension');
-const CHROME = process.env.CHROME || '/root/.hermes/tools/chromium-1254/chrome-linux64/chrome';
-const WORK = process.env.WORK || '/root/.hermes/cache/scratch/xb-ai';
+const os = require('node:os');
+const CHROME = process.env.CHROME || '/usr/bin/chromium';
+const WORK = process.env.WORK || path.join(os.tmpdir(), 'xb-ai');
 const PORT_X = 8899;
 const PORT_LLM = 8901;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

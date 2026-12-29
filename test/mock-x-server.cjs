@@ -3,7 +3,9 @@ const http = require('node:http');
 const fs = require('node:fs');
 
 const PORT = Number(process.env.PORT || 8899);
-const FIX = process.env.FIX || '/root/docs/django-x-bookmarks/bookmarks-raw.json';
+const path = require('node:path');
+// your own X payload dump: [{content:{content:{tweet_results:{...}}}}] — not shipped, it is your data
+const FIX = process.env.FIX || path.join(__dirname, 'fixtures', 'bookmarks-raw.json');
 const raw = JSON.parse(fs.readFileSync(FIX, 'utf8'));
 const entries = (Array.isArray(raw) ? raw : raw.bookmarks).filter(e =>
   e.content && e.content.content && e.content.content.tweet_results);

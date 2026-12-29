@@ -69,9 +69,9 @@ batches of 40. Results are cached per post, so a re-run only pays for new ones.
 - The extension asks for permission for that one origin at the moment you press Classify.
 - The offline classifier stays the default and always works with no key.
 
-Measured on a 707-bookmark library labelled by an LLM for comparison: the offline
-classifier matches 47.5% of categories exactly (it was tuned for a crypto/design-heavy
-library, so expect it to be better on general-interest content and worse on niche topics).
+Measured on a 707-bookmark sample labelled by an LLM for comparison: the offline
+classifier matches 47.5% of categories exactly (it was tuned on one library, so expect
+different numbers on yours — better on general-interest content, worse on niche topics).
 The AI mode exists precisely because 47.5% is not good enough for a stranger's library.
 
 ## How it works
@@ -121,8 +121,8 @@ node test/run.mjs --fixtures /path/to/archive-dir    # bookmarks-raw.json + book
 node test/eval.mjs --fixtures /path/to/archive-dir
 
 # end-to-end: real Chromium + real extension + mock X timeline (needs puppeteer-core)
-NODE_PATH=/path/to/node_modules node test/e2e.cjs
-NODE_PATH=/path/to/node_modules node test/e2e-ai.cjs   # mock OpenAI-compatible endpoint
+# CHROME=<chromium binary> FIX=<bookmarks-raw.json> NODE_PATH=/path/to/node_modules node test/e2e.cjs
+# same for test/e2e-ai.cjs (mock OpenAI-compatible endpoint)
 
 # rebuild an archive from an exported bookmarks.json
 node tools/build-archive.mjs bookmarks.json -o bookmarks.html
@@ -152,7 +152,6 @@ test/                unit, eval, mock servers, two e2e suites
 tools/               CLI archive builder
 store/               Chrome Web Store listing copy + 1280x800 screenshots
 PRIVACY.md           what data the extension touches (short version: none)
-PLAN.md              design + scope notes
 ```
 
 ## License
