@@ -67,9 +67,9 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     await sleep(1200);   // let the popup notice it is on a bookmarks route
     await popup.evaluate(() => document.querySelector('#primary').click());
 
-    // wait for the capture to finish (driver stops after 4 stalls of 2.2s)
+    // wait for the capture to finish (driver stops after 5 stalls of ~3s)
     let status = '', count = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 150; i++) {
       await sleep(1000);
       status = await popup.evaluate(() => document.querySelector('#status').textContent);
       count = Number(await popup.evaluate(() => document.querySelector('#count').textContent));
@@ -169,7 +169,7 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
       bar: document.querySelector('#bar').classList.contains('run'),
       status: document.querySelector('#status').textContent,
     }));
-    ok(stopped.btn === 'Start capture' && !stopped.bar, 'stop sticks (' + JSON.stringify(stopped) + ')');
+    ok(stopped.btn === 'Start capture' && !stopped.bar && !/^Capturing/.test(stopped.status), 'stop sticks (' + JSON.stringify(stopped) + ')');
 
     // second run must be idempotent: nothing added
     const before = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
@@ -177,7 +177,7 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     await popup.evaluate(() => poll());   // background tabs throttle timers; force a sync
     await sleep(300);
     await popup.evaluate(() => document.querySelector('#primary').click());
-    for (let i = 0; i < 60; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (/^done/i.test(s)) break; }
+    for (let i = 0; i < 150; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (/^done/i.test(s)) break; }
     const after = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
     ok(before === after && after === 707, 're-capture is idempotent (' + before + ' → ' + after + ')');
   } finally {

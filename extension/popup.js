@@ -348,15 +348,22 @@ async function main() {
   };
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'xb-progress') {
-      if (msg.phase === 'done') { setRunning(false); refresh(); }
-      else if (Date.now() - stoppedAt < 3000) { /* stale progress from before Stop */ }
-      else if (msg.phase === 'waiting') setStatus('Rate limited by X — waiting 30s…');
-      else if (msg.phase === 'capture' || msg.phase === 'scroll' || msg.phase === 'start') {
-        setRunning(true);
-        if (typeof msg.count === 'number') $('#count').textContent = msg.count;
-        setStatus(`Capturing… ${msg.count} posts`);
-      }
+    if (!msg || msg.type !== 'xb-progress') return;
+    if (msg.phase === 'done') { setRunning(false); refresh(); return; }
+    // only a fresh run can put the popup back into "capturing" — late payloads after
+    // Stop must not resurrect it
+    if (msg.phase === 'start' || msg.phase === 'starting') {
+      if (Date.now() - stoppedAt < 1500) return;
+      setRunning(true);
+      if (typeof msg.count === 'number') $('#count').textContent = msg.count;
+      setStatus(`Capturing… ${msg.count} posts`);
+      return;
+    }
+    if (!running) return;
+    if (msg.phase === 'waiting') { setStatus('Rate limited by X — waiting 30s…'); return; }
+    if (msg.phase === 'capture' || msg.phase === 'scroll') {
+      if (typeof msg.count === 'number') $('#count').textContent = msg.count;
+      setStatus(`Capturing… ${msg.count} posts`);
     }
   });
 

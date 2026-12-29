@@ -94,6 +94,10 @@
   let running = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // pacing: ~3s between scrolls, ±0.8s of jitter so the cadence is not a metronome
+  const PAGE_DELAY = 3000, JITTER = 800;
+  const nextDelay = () => PAGE_DELAY + Math.round((Math.random() * 2 - 1) * JITTER);
+
   function tweetCount() {
     return document.querySelectorAll('[data-testid="tweet"]').length;
   }
@@ -135,7 +139,7 @@
       const before = tweetCount();
       const payloadsBefore = stats.payloads;
       scrollStep();
-      await sleep(2200);
+      await sleep(nextDelay());
       if (!running) break;   // stopped while we were waiting — don't report progress again
       const after = tweetCount();
       stats.rounds++;

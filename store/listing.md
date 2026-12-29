@@ -45,8 +45,8 @@ No account. No analytics. No telemetry. No data collection. No background activi
 network request the extension can make is the one you configure yourself.
 
 HONEST LIMITS
-• Scroll capture, not pagination: the tab must stay open and in front (~2.2s per page;
-  700 bookmarks ≈ 2–3 minutes)
+• Scroll capture, not pagination: the tab must stay open and in front (~3s per page with
+  jitter; 700 bookmarks ≈ 3–4 minutes)
 • Text and metadata only — media URLs are recorded, files are not downloaded
 • A snapshot, not a sync: no deletion tracking
 • Chromium (Chrome, Brave, Edge) 111+
