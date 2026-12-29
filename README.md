@@ -99,7 +99,7 @@ x.com tab ── page.js (MAIN world) ──┐  hooks window.fetch / XHR, reads
 ## Limits — read these
 
 - **Scroll capture, not cursor pagination.** Needs the tab open and in front; ~3s per page
-  (±0.8s jitter, deliberately human-ish). 700 bookmarks ≈ 3–4 minutes. A backgrounded tab gets throttled and the scroll stalls.
+  (±0.8s jitter, deliberately human-ish). 700 bookmarks ≈ 2–3 minutes (measured: 2m20s). A backgrounded tab gets throttled and the scroll stalls.
 - **Text and metadata only.** Media URLs are recorded; files are not downloaded. X's CDN
   links expire eventually.
 - **A snapshot, not a sync.** No deletion tracking, no incremental diff.
