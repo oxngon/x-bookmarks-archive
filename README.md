@@ -141,6 +141,8 @@ extension/
   page.js            MAIN world: fetch/XHR hook, scroll driver, 429 pause
   content.js         isolated bridge → extract → chrome.storage.local
   popup.html/js      UI, exports, AI settings, import
+  host.html/js       opens the built archive in a tab (sandboxed frame — see open.html)
+  open.html          sandbox page: renders the archive HTML (inline script allowed there)
   lib/extract.js     raw GraphQL payloads → flat records (snake_case + camelCase)
   lib/categories.js  the default taxonomy (edit this)
   lib/classify.js    keyword classifier + AI-label passthrough
@@ -148,6 +150,8 @@ extension/
   lib/viewer.html    the archive template
 test/                unit, eval, mock servers, two e2e suites
 tools/               CLI archive builder
+store/               Chrome Web Store listing copy + 1280x800 screenshots
+PRIVACY.md           what data the extension touches (short version: none)
 PLAN.md              design + scope notes
 ```
 
