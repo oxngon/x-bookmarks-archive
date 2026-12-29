@@ -143,7 +143,7 @@
     <div id="list"></div>
     <div class="empty" id="empty" hidden>Nothing matches.</div>
     <div class="morewrap" id="morewrap" hidden><button id="more">Show more</button></div>
-    <footer>made by <a href="https://x.com/oxngon" target="_blank" rel="noopener">@oxngon</a> &middot; <a href="https://github.com/oxngon/x-bookmarks-archive" target="_blank" rel="noopener">source</a></footer>
+    <footer>made by <a href="https://x.com/oxngon" target="_blank" rel="noopener noreferrer">@oxngon</a> &middot; <a href="https://github.com/oxngon/x-bookmarks-archive" target="_blank" rel="noopener noreferrer">source</a></footer>
   </main>
 </div>
 
@@ -236,7 +236,7 @@ function itemHtml(it) {
     + '<div class="sub"><span class="tags">' + tags + "</span>"
     + '<span class="acts">' + (it.has_media ? "<span>Media</span>" : "")
     + '<button class="more" hidden>More</button>'
-    + '<a href="' + esc(it.url) + '" target="_blank" rel="noopener">Open &nearr;</a></span></div>'
+    + '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">Open &nearr;</a></span></div>'
     + "</article>";
 }
 

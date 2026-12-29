@@ -122,6 +122,16 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
         const n = await fr.evaluate(() => document.querySelectorAll('.item').length);
         const total = await fr.evaluate(() => document.querySelector('#shown').textContent);
         ok(n === 120 && total === '707', 'sandboxed archive renders posts (' + n + '/' + total + ')');
+
+        // outbound links must escape the sandbox: X answers with CORP same-origin, which
+        // blocks a popup opened from an opaque origin (ERR_BLOCKED_BY_RESPONSE)
+        await fr.evaluate(() => { const el = document.querySelector('a[href*="/status/"]'); el.id = 'xlink'; el.href = 'http://localhost:8899/'; });
+        const tp = new Promise((res) => browser.once('targetcreated', res));
+        await fr.evaluate(() => document.getElementById('xlink').click());
+        await tp; await sleep(1500);
+        const opened = (await browser.pages()).pop();
+        ok(opened && opened.url().startsWith('http://localhost:8899/'), 'archive link opens in a new tab (' + (opened && opened.url()) + ')');
+        await opened.close();
         await host.close();
       }
     }

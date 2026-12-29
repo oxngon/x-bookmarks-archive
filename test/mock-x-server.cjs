@@ -45,7 +45,8 @@ load();
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname === '/i/history' || u.pathname === '/i/bookmarks') {
-    res.writeHead(200, { 'content-type': 'text/html' });
+    // x.com sends this; it is what breaks popups from a sandboxed (opaque-origin) frame
+    res.writeHead(200, { 'content-type': 'text/html', 'cross-origin-resource-policy': 'same-origin', 'x-frame-options': 'SAMEORIGIN' });
     return res.end(page);
   }
   if (/\/graphql\/[^/]+\/Bookmarks$/.test(u.pathname)) {
