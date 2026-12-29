@@ -11,6 +11,7 @@ let tabId = null;
 let tabUrl = '';
 let running = false;
 let mode = 'openx';
+let stoppedAt = 0;   // ignore progress that was already in flight when the user pressed Stop
 
 /* ---------- helpers ---------- */
 
@@ -39,10 +40,7 @@ async function refresh() {
   $('#last').textContent = meta.updated_at
     ? 'last snapshot ' + fmtDate(meta.updated_at)
     : 'no snapshot yet';
-  const u = tabUrl || '';
-  const onX = /^https:\/\/(x|twitter)\.com\//.test(u);
-  const onHistory = onX && /\/(i\/history|i\/bookmarks)/.test(u);
-  setMode(onHistory ? 'ready' : onX ? 'goto' : 'openx');
+  // mode is owned by poll(): it asks the page itself, and a URL heuristic only as fallback
   $('#html').disabled = !records.length;
   for (const id of ['#json', '#csv']) $(id).classList.toggle('off', !records.length);
 }
@@ -98,6 +96,7 @@ async function poll() {
     }
     const l = st.last;
     if (l.phase === 'starting' || l.phase === 'start' || l.phase === 'scroll' || l.phase === 'capture') {
+      if (Date.now() - stoppedAt < 3000) return;
       setRunning(true);
       $('#count').textContent = st.count;
       setStatus(`Capturing… ${st.count} posts`);
@@ -110,8 +109,12 @@ async function poll() {
       refresh();
     }
   } catch (_) {
-    // no content script here: not an X page at all
-    if (!running) setMode('openx');
+    // no content script here (yet): decide from the URL, and don't flicker while a
+    // bookmarks page is still loading
+    if (running) return;
+    const u = tabUrl || '';
+    if (/\/(i\/history|i\/bookmarks)/.test(u)) return;
+    setMode(/^https:\/\/(x|twitter)\.com\//.test(u) ? 'goto' : 'openx');
   }
 }
 
@@ -268,7 +271,13 @@ async function main() {
   await loadAi();
 
   $('#primary').onclick = async () => {
-    if (running) { await send('stop'); setRunning(false); setStatus('Stopped — captured posts are kept.'); return; }
+    if (running) {
+      stoppedAt = Date.now();
+      await send('stop');
+      setRunning(false);
+      setStatus('Stopped — captured posts are kept.');
+      return;
+    }
     if (mode === 'openx') {
       const t = await chrome.tabs.create({ url: 'https://x.com/i/history' });
       tabId = t.id; tabUrl = t.url || 'https://x.com/i/history';
@@ -341,6 +350,7 @@ async function main() {
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'xb-progress') {
       if (msg.phase === 'done') { setRunning(false); refresh(); }
+      else if (Date.now() - stoppedAt < 3000) { /* stale progress from before Stop */ }
       else if (msg.phase === 'waiting') setStatus('Rate limited by X — waiting 30s…');
       else if (msg.phase === 'capture' || msg.phase === 'scroll' || msg.phase === 'start') {
         setRunning(true);

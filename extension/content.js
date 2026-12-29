@@ -15,7 +15,8 @@
     const got = await chrome.storage.local.get([STORE, META]);
     records = new Map(Object.entries(got[STORE] || {}));
     const m = got[META];
-    if (m) last = Object.assign({}, last, m);
+    // a stored phase is history, not live state — a fresh page is never mid-capture
+    if (m) last = Object.assign({}, last, m, { phase: 'idle' });
   };
   const loadP = load();
 

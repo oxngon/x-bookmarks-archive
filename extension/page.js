@@ -136,6 +136,7 @@
       const payloadsBefore = stats.payloads;
       scrollStep();
       await sleep(2200);
+      if (!running) break;   // stopped while we were waiting — don't report progress again
       const after = tweetCount();
       stats.rounds++;
       stats.tweets = after;

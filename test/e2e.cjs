@@ -145,10 +145,26 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
       ok(rows === 707, 'csv has 707 tweet urls (' + rows + ')');
     }
 
+    // stop mid-run must stick: button back to Start, progress bar off, no flip back
+    await mock.bringToFront();
+    await popup.evaluate(() => poll());   // background tabs throttle timers; force a sync
+    await sleep(300);
+    await popup.evaluate(() => document.querySelector('#primary').click());
+    await sleep(3500);
+    await popup.evaluate(() => document.querySelector('#primary').click());   // Stop
+    await sleep(3500);
+    const stopped = await popup.evaluate(() => ({
+      btn: document.querySelector('#primary').textContent,
+      bar: document.querySelector('#bar').classList.contains('run'),
+      status: document.querySelector('#status').textContent,
+    }));
+    ok(stopped.btn === 'Start capture' && !stopped.bar, 'stop sticks (' + JSON.stringify(stopped) + ')');
+
     // second run must be idempotent: nothing added
     const before = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
     await mock.bringToFront();
-    await sleep(1200);
+    await popup.evaluate(() => poll());   // background tabs throttle timers; force a sync
+    await sleep(300);
     await popup.evaluate(() => document.querySelector('#primary').click());
     for (let i = 0; i < 60; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (/^done/i.test(s)) break; }
     const after = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
