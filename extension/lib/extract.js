@@ -111,16 +111,52 @@
     };
   }
 
+  const NESTED_KEYS = new Set(['quoted_tweet_results', 'quotedTweetResults',
+    'quoted_status_result', 'quotedStatusResult', 'retweeted_status_result', 'retweetedStatusResult']);
+
+  // Depth-first walk that remembers whether we are inside a quoted/retweeted tweet,
+  // so a quoted post is never mistaken for a bookmark of its own.
+  function collect(node, nested, out, seen) {
+    if (!node || typeof node !== 'object') return;
+    if (seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (const x of node) collect(x, nested, out, seen);
+      return;
+    }
+    out.push([node, nested]);
+    for (const k of Object.keys(node)) {
+      collect(node[k], nested || NESTED_KEYS.has(k), out, seen);
+    }
+  }
+
+  // A bare tweet result, whatever wrapper X put around it this week.
+  function looksLikeTweet(o) {
+    return !!(pick(o, 'rest_id', 'restId') &&
+      (o.details || o.legacy || o.core) && (o.counts || o.details || o.legacy));
+  }
+
   /** Extract every bookmark tweet found in one GraphQL response (any nesting). */
   function extractEntries(json) {
     const out = [];
     const seenIds = new Set();
-    const seenObjs = new Set();
-    for (const o of walk(json, seenObjs)) {
-      if (!isEntry(o)) continue;
+    const nodes = [];
+    collect(json, false, nodes, new Set());
+
+    // pass 1: timeline entries — the only place that carries the bookmark timestamp
+    for (const [o, nested] of nodes) {
+      if (nested || !isEntry(o)) continue;
       const res = tweetResult(o);
       if (!res) continue;
       const rec = fromResult(res, o);
+      if (!rec.tweet_id || seenIds.has(rec.tweet_id)) continue;
+      seenIds.add(rec.tweet_id);
+      out.push(rec);
+    }
+    // pass 2: bare tweet results, in case the response shape has no entries at all
+    for (const [o, nested] of nodes) {
+      if (nested || !looksLikeTweet(o)) continue;
+      const rec = fromResult(o, null);
       if (!rec.tweet_id || seenIds.has(rec.tweet_id)) continue;
       seenIds.add(rec.tweet_id);
       out.push(rec);

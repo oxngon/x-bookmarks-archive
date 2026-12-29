@@ -101,26 +101,57 @@
   let running = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  function tweetCount() {
+    return document.querySelectorAll('[data-testid="tweet"]').length;
+  }
+
+  // X's history page scrolls an inner pane, not the window, so find the real one.
+  function biggestScroller() {
+    let best = null, bestScore = 0;
+    const cands = document.querySelectorAll('main *, [role="main"] *');
+    for (const el of cands) {
+      if (el.scrollHeight > el.clientHeight + 150) {
+        const oy = getComputedStyle(el).overflowY;
+        if (oy === 'auto' || oy === 'scroll') {
+          const score = el.scrollHeight - el.clientHeight;
+          if (score > bestScore) { bestScore = score; best = el; }
+        }
+      }
+    }
+    return best;
+  }
+
+  function scrollStep() {
+    const tweets = document.querySelectorAll('[data-testid="tweet"]');
+    const last = tweets[tweets.length - 1];
+    // scrollIntoView works whatever the scroll container is
+    if (last && last.scrollIntoView) last.scrollIntoView({ block: 'end' });
+    const sc = biggestScroller();
+    if (sc) sc.scrollTop = sc.scrollHeight;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  }
+
   async function run() {
     running = true;
     stats = { rounds: 0, stalls: 0, payloads: 0, height: 0 };
     POST({ kind: 'progress', phase: 'start', ...stats, ops, parseFails, other });
     while (running) {
-      const before = document.documentElement.scrollHeight;
-      window.scrollTo(0, before);
-      // some layouts scroll an inner container instead of the window
-      const main = document.querySelector('[data-testid="primaryColumn"]') || document.scrollingElement;
-      if (main && main.scrollTop !== undefined) main.scrollTop = main.scrollHeight;
+      const before = tweetCount();
+      const payloadsBefore = stats.payloads;
+      scrollStep();
       await sleep(2200);
-      const after = document.documentElement.scrollHeight;
+      const after = tweetCount();
       stats.rounds++;
-      if (after > before) stats.stalls = 0; else stats.stalls++;
-      stats.height = after;
+      stats.tweets = after;
+      // progress = more tweet cards, or more responses, or a taller document
+      const grew = after > before || stats.payloads > payloadsBefore;
+      if (grew) stats.stalls = 0; else stats.stalls++;
+      stats.height = document.documentElement.scrollHeight;
       stats.payloads = Object.values(ops).reduce((a, b) => a + b, 0);
       POST({ kind: 'progress', phase: 'scroll', ...stats, ops, parseFails, other });
 
       const ended = END_RE.test(document.body ? document.body.innerText.slice(-2000) : '');
-      if (ended || stats.stalls >= 4) {
+      if (ended || stats.stalls >= 5) {
         running = false;
         POST({ kind: 'done', ended, ...stats, ops, parseFails, other });
         break;

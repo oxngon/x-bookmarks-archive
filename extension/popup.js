@@ -44,7 +44,7 @@ async function poll() {
       const l = st.last;
       $('#status').textContent = l.phase === 'done'
         ? `done — ${st.count} bookmarks${l.ended ? ' (end of list reached)' : ''}`
-        : `capturing… ${l.payloads || 0} pages loaded, ${st.count} bookmarks`;
+        : `capturing… ${l.payloads || 0} graphql responses, ${st.count} bookmarks`;
       const o = fmtOps(l.ops);
       const oo = fmtOps(l.other);
       $('#ops').textContent = (o ? 'graphql: ' + o : '') + (oo ? (o ? '\n' : '') + 'other: ' + oo : '');
@@ -71,6 +71,16 @@ async function main() {
   $('#start').onclick = () => { $('#status').textContent = 'starting…'; send('start'); };
   $('#stop').onclick = () => send('stop');
   $('#open').onclick = () => chrome.tabs.create({ url: 'https://x.com/i/history' });
+  $('#dbg').onclick = async () => {
+    const st = await chrome.storage.local.get([META]);
+    const m = st[META] || {};
+    const out = { count: records.length, ops: m.ops || {}, recOps: m.recOps || {}, other: m.other || {},
+                  parseFails: m.parseFails || 0, rounds: m.rounds || 0, ended: !!m.ended,
+                  sample: records.length ? undefined : m.sample };
+    const txt = JSON.stringify(out, null, 1);
+    try { await navigator.clipboard.writeText(txt); $('#status').textContent = 'debug json copied to clipboard'; }
+    catch (_) { download('xb-debug.json', txt, 'application/json'); $('#status').textContent = 'debug json saved'; }
+  };
   $('#clear').onclick = () => {
     chrome.storage.local.remove([STORE, META]).then(() => { $('#status').textContent = 'cleared'; refresh(); });
   };
@@ -101,7 +111,7 @@ async function main() {
     if (msg && msg.type === 'xb-progress') {
       $('#status').textContent = msg.phase === 'done'
         ? `done — ${msg.count} bookmarks${msg.ended ? ' (end of list reached)' : ''}`
-        : `capturing… ${msg.payloads || 0} pages loaded, ${msg.count} bookmarks`;
+        : `capturing… ${msg.payloads || 0} graphql responses, ${msg.count} bookmarks`;
       refresh();
     }
   });

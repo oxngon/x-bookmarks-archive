@@ -57,6 +57,22 @@ const ok = (cond, msg) => { cond ? pass++ : (fail++, console.log('  FAIL ' + msg
   ok(XB.extractEntries({ data: { foo: [{ entryId: 'cursor-top-1', content: {} }] } }).length === 0, 'cursors ignored');
 }
 
+// ---------- unit: shape drift (no timeline entries) + quoted tweets ----------
+{
+  const tw = (id, extra = {}) => ({
+    rest_id: id, core: { user_results: { result: { core: { name: 'N' + id, screen_name: 'h' + id } } } },
+    details: { full_text: 'text ' + id, created_at_ms: 1796200000000 },
+    counts: { favorite_count: 1 }, legacy: { lang: 'en' }, ...extra,
+  });
+  const bare = { data: { bookmarkTimeline: { items: [
+    { tweet_results: { result: tw('2', { quoted_tweet_results: { result: tw('3') } }) } },
+    { tweet_results: { result: tw('2') } },
+  ] } } };
+  const got = XB.extractEntries(bare);
+  ok(got.length === 1 && got[0].tweet_id === '2', 'bare tweet results: 1 record, quoted skipped, deduped (got ' + got.map(r => r.tweet_id) + ')');
+  ok(got[0].bookmarked_at === null, 'bare results carry no bookmarked_at');
+}
+
 // ---------- real fixture ----------
 if (FX && fs.existsSync(path.join(FX, 'bookmarks-raw.json'))) {
   const raw = JSON.parse(fs.readFileSync(path.join(FX, 'bookmarks-raw.json'), 'utf8'));

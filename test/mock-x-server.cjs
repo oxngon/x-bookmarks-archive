@@ -25,7 +25,7 @@ async function load() {
   const items = (j.data && j.data.bookmark_timeline_v2.timeline.instructions[0].entries) || [];
   if (!items.length) { finished = true; }
   for (const e of items) {
-    const d = document.createElement('div'); d.className = 'it';
+    const d = document.createElement('div'); d.className = 'it'; d.setAttribute('data-testid', 'tweet');
     d.textContent = e.entry_id; feed.appendChild(d);
   }
   cursor += items.length; pages++;

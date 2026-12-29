@@ -29,6 +29,19 @@
 
   const notify = (msg) => { try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch (_) {} };
 
+  // Structural skeleton of one payload — keys and types only, no tweet text.
+  // Only kept when the run captured nothing, so we can see shape drift.
+  function skel(o, depth) {
+    if (depth <= 0) return typeof o;
+    if (Array.isArray(o)) return o.length ? [skel(o[0], depth - 1)] : [];
+    if (o && typeof o === 'object') {
+      const out = {};
+      for (const k of Object.keys(o).slice(0, 40)) out[k] = skel(o[k], depth - 1);
+      return out;
+    }
+    return typeof o === 'string' ? 'str:' + o.slice(0, 32) : typeof o;
+  }
+
   window.addEventListener('message', async (e) => {
     if (e.source !== window) return;
     const d = e.data;
@@ -39,6 +52,7 @@
       let recs = [];
       try { recs = XB.extractEntries(d.json); } catch (err) { recs = []; }
       const op = d.op || '?';
+      if (!last.sample) last.sample = { op, keys: skel(d.json, 3) };
       last.ops = d.ops || last.ops;
       last.other = d.other || last.other;
       last.recOps = last.recOps || {};
