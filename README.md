@@ -157,4 +157,4 @@ PLAN.md              design + scope notes
 
 ## License
 
-MIT — made by [@oxngon](https://x.com/oxngon)
+MIT
