@@ -45,7 +45,7 @@ snapshot, not a sync — run it again whenever you want a fresh one.
   metadata and controls in sans. Light by default, follows `prefers-color-scheme`.
 - **Search** across text, author and tags; `/` focuses it, `Esc` clears.
 - **Sort**: newest bookmarked, newest posted, most liked.
-- **Filters**: category, actionable only, has media.
+- **Filters**: category (sidebar index or header dropdown), actionable only, has media.
 - **Compact** density toggle for scanning; `j` / `k` move between posts, `Enter` expands.
 - **Expand** only appears on posts that are actually clipped, and the whole post is clickable.
 - Renders 120 posts at a time, so a 5,000-post library doesn't freeze the tab.

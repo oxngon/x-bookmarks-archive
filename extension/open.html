@@ -1,9 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>X bookmarks</title>
-<style>body{margin:0;font:15px/1.5 ui-sans-serif,-apple-system,Segoe UI,Inter,Roboto,sans-serif;padding:40px;color:#555}</style>
+<style>html,body{margin:0;height:100%;background:#fcfcfa;color:#555;font:15px/1.5 ui-sans-serif,-apple-system,Segoe UI,Inter,Roboto,sans-serif}
+#wait{padding:40px}</style>
 </head>
-<body>Building archive…
-<script src="open.js"></script>
+<body>
+<div id="wait">Building archive…</div>
+<script>
+// Sandboxed page: inline scripts are allowed here (a normal extension page's CSP
+// would block the archive's inline viewer script). The host page hands over the
+// HTML by postMessage; nothing else reaches this frame.
+window.addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || d.type !== 'xb-html') return;
+  document.open();
+  document.write(d.html);
+  document.close();
+});
+</script>
 </body>
 </html>

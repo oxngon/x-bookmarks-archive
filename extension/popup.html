@@ -83,8 +83,7 @@
   .item-links a:hover { color:var(--accent); }
   .item-links a.danger { color:var(--accent); }
   .about { color:var(--faint); font-size:11px; line-height:1.5; margin-top:14px; }
-  .pledge { margin-top:14px; font-size:11px; letter-spacing:.03em; color:var(--muted); }
-  .lede { color:var(--muted); font-size:12px; line-height:1.5; margin:0 0 12px; }
+  .lede { color:var(--muted); font-size:12px; line-height:1.5; margin:0 0 14px; padding-top:14px; border-top:1px solid var(--rule); }
   details { border-top:1px solid var(--rule); padding-top:12px; }
   summary { font-size:12.5px; color:var(--muted); cursor:pointer; margin-bottom:10px; list-style:none; }
   summary::-webkit-details-marker { display:none; }
@@ -119,7 +118,6 @@
       <div class="hint" id="hint">Open x.com/i/history first.</div>
     </div>
 
-    <div class="pledge">Free &middot; Open source &middot; No telemetry</div>
     <footer>
       <a href="https://x.com/oxngon" target="_blank" rel="noopener">made by @oxngon</a>
       <a href="https://github.com/oxngon/x-bookmarks-archive" target="_blank" rel="noopener">source</a>
@@ -127,11 +125,10 @@
   </section>
 
   <section id="settings">
-    <h2>Categories</h2>
     <p class="lede">Works out of the box. Posts are sorted into 22 built-in categories offline —
-      no key, no account, no network. The AI below is optional.</p>
+      no key, no account, no network. Free, open source, no telemetry. The AI below is optional.</p>
     <details id="aiDetails">
-      <summary>Optional — use your own AI</summary>
+      <summary>Optional — use your own AI for personalised categories</summary>
     <div class="row"><label><input type="checkbox" id="aiOn"> Use my AI to categorise</label></div>
     <div id="aiFields">
       <div class="field"><label for="base">API base URL</label>

@@ -110,6 +110,19 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
       });
       ok(expanded && expanded.open && expanded.after > expanded.before, 'click expands a clipped post (' + JSON.stringify(expanded) + ')');
       await v.close();
+      // the in-extension open (sandboxed frame) must render too
+      await sleep(800);
+      const host = (await browser.pages()).find((p) => p.url().includes('host.html'));
+      ok(!!host, 'Build archive opened the archive tab');
+      if (host) {
+        await sleep(800);
+        const fr = await (await host.$('#f')).contentFrame();
+        await fr.waitForSelector('.item', { timeout: 8000 }).catch(() => {});
+        const n = await fr.evaluate(() => document.querySelectorAll('.item').length);
+        const total = await fr.evaluate(() => document.querySelector('#shown').textContent);
+        ok(n === 120 && total === '707', 'sandboxed archive renders posts (' + n + '/' + total + ')');
+        await host.close();
+      }
     }
 
     await popup.evaluate(() => document.querySelector('#json').click());

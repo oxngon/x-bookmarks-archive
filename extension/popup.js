@@ -91,10 +91,15 @@ async function poll() {
     const st = await chrome.tabs.sendMessage(tabId, { cmd: 'status' });
     if (!st || !st.last) return;
     // the page itself says whether it is a bookmarks route — better than guessing from the URL
-    if (!running && st.route !== undefined) setMode(st.route ? 'ready' : 'goto');
+    if (!running) {
+      const urlSaysYes = /\/(i\/history|i\/bookmarks)/.test(tabUrl || '');
+      const route = urlSaysYes || st.route === true;
+      setMode(route ? 'ready' : 'goto');
+    }
     const l = st.last;
     if (l.phase === 'starting' || l.phase === 'start' || l.phase === 'scroll' || l.phase === 'capture') {
       setRunning(true);
+      $('#count').textContent = st.count;
       setStatus(`Capturing… ${st.count} posts`);
     } else if (l.phase === 'waiting') {
       setStatus('Rate limited by X — waiting 30s…');
@@ -123,7 +128,7 @@ async function buildHtml() {
     });
     await chrome.storage.local.set({ xb_html: html });
     download('bookmarks.html', html, 'text/html');
-    chrome.tabs.create({ url: chrome.runtime.getURL('open.html') });
+    chrome.tabs.create({ url: chrome.runtime.getURL('host.html') });
     setStatus(`Archive built — opened in a new tab, saved to Downloads.`);
   } catch (e) {
     setStatus('Build failed: ' + e.message);
@@ -337,7 +342,11 @@ async function main() {
     if (msg && msg.type === 'xb-progress') {
       if (msg.phase === 'done') { setRunning(false); refresh(); }
       else if (msg.phase === 'waiting') setStatus('Rate limited by X — waiting 30s…');
-      else if (msg.phase === 'capture' || msg.phase === 'scroll' || msg.phase === 'start') { setRunning(true); setStatus(`Capturing… ${msg.count} posts`); }
+      else if (msg.phase === 'capture' || msg.phase === 'scroll' || msg.phase === 'start') {
+        setRunning(true);
+        if (typeof msg.count === 'number') $('#count').textContent = msg.count;
+        setStatus(`Capturing… ${msg.count} posts`);
+      }
     }
   });
 

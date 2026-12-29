@@ -5,6 +5,7 @@
   "description": "Offline snapshot of your X bookmarks: JSON, CSV and a searchable single-file HTML archive. Runs entirely in your browser.",
   "permissions": ["storage", "unlimitedStorage", "activeTab"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "sandbox": { "pages": ["open.html"] },
   "action": {
     "default_popup": "popup.html",
     "default_title": "X Bookmarks Archive"

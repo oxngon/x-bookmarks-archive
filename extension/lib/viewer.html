@@ -119,6 +119,7 @@
   <div class="count"><b id="shown">0</b> <span id="of">posts</span></div>
   <div class="tools">
     <input id="q" type="search" placeholder="Search posts, authors, tags" autocomplete="off" spellcheck="false">
+    <select id="catSel" aria-label="Category"><option value="all">All categories</option></select>
     <select id="sort" aria-label="Sort">
       <option value="bookmarked">Newest bookmarked</option>
       <option value="posted">Newest posted</option>
@@ -182,6 +183,10 @@ function counts() {
 
 function renderNav() {
   const c = counts();
+  const sel = $("#catSel");
+  sel.innerHTML = '<option value="all">All categories</option>'
+    + CATS.filter(([s]) => c[s]).map(([s, l]) => '<option value="' + s + '">' + esc(l) + " (" + c[s] + ")</option>").join("");
+  sel.value = state.cat;
   let h = '<button class="cat on" data-c="all"><span>Everything</span><span class="n">' + c.all + "</span></button>";
   for (const [slug, label] of CATS) {
     if (!c[slug]) continue;
@@ -192,6 +197,7 @@ function renderNav() {
     el.onclick = () => {
       state.cat = el.dataset.c; state.limit = PAGE; state.sel = -1;
       $("#nav").querySelectorAll(".cat").forEach((x) => x.classList.toggle("on", x === el));
+      $("#catSel").value = state.cat;
       render();
     };
   });
@@ -274,6 +280,11 @@ $("#list").addEventListener("click", (e) => {
 });
 
 $("#q").addEventListener("input", (e) => { state.q = e.target.value.trim(); state.limit = PAGE; state.sel = -1; render(); });
+$("#catSel").addEventListener("change", (e) => {
+  state.cat = e.target.value; state.limit = PAGE; state.sel = -1;
+  $("#nav").querySelectorAll(".cat").forEach((x) => x.classList.toggle("on", x.dataset.c === state.cat));
+  render();
+});
 $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; state.limit = PAGE; render(); });
 $("#actOnly").addEventListener("change", (e) => { state.act = e.target.checked; state.limit = PAGE; render(); });
 $("#mediaOnly").addEventListener("change", (e) => { state.media = e.target.checked; state.limit = PAGE; render(); });
