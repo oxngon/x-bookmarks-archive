@@ -3,6 +3,8 @@ const XB = globalThis.XB;
 const STORE = 'xb_records';
 const META = 'xb_meta';
 const AI = 'xb_ai';
+// bump when viewer.html changes shape — it invalidates every cached archive
+const ARCHIVE_VERSION = '1';
 const $ = (s) => document.querySelector(s);
 
 let records = [];
@@ -42,7 +44,7 @@ async function refresh() {
     : 'no snapshot yet';
   // mode is owned by poll(): it asks the page itself, and a URL heuristic only as fallback
   $('#html').disabled = !records.length;
-  for (const id of ['#json', '#csv']) $(id).classList.toggle('off', !records.length);
+  for (const id of ['#json', '#csv', '#rebuild']) $(id).classList.toggle('off', !records.length);
 }
 
 // What the primary button should do, based on where the tab is right now.
@@ -106,7 +108,7 @@ async function poll() {
       setRunning(false);
       const tail = l.errored ? ' (X showed an error — try again later)' : l.ended ? ' (end of list)' : '';
       setStatus(`Done — ${st.count} posts${tail}`);
-      refresh();
+      refresh().then(autoBuild);
     }
   } catch (_) {
     // no content script here (yet): decide from the URL, and don't flicker while a
@@ -118,24 +120,64 @@ async function poll() {
   }
 }
 
-/* ---------- exports ---------- */
+/* ---------- archive (cached) ---------- */
 
-async function buildHtml() {
-  if (!records.length) { setStatus('Nothing captured yet.'); return; }
+function hash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+// A stamp of everything the archive depends on: the records, their labels, and the template.
+// Same stamp → the cached HTML is still valid, no need to classify or rebuild.
+function archiveStamp() {
+  const parts = records.map((r) => r.tweet_id + '\u0001' + (r.cat || '') + '\u0001' + (r.cat_source || ''));
+  parts.sort();
+  return ARCHIVE_VERSION + ':' + records.length + ':' + hash(parts.join('\n'));
+}
+
+async function ensureArchive(force) {
+  if (!records.length) return null;
+  const stamp = archiveStamp();
+  const got = await chrome.storage.local.get(['xb_html', 'xb_html_ver']);
+  if (!force && got.xb_html && got.xb_html_ver === stamp) return { html: got.xb_html, cached: true };
   setStatus('Building archive…');
+  const tpl = await (await fetch(chrome.runtime.getURL('lib/viewer.html'))).text();
+  const html = XB.buildArchive(XB.classifyAll(records), tpl, {
+    title: 'X bookmarks',
+    meta: { count: records.length, captured_at: meta.updated_at || null, prev_at: meta.prev_at || null },
+  });
+  await chrome.storage.local.set({ xb_html: html, xb_html_ver: stamp });
+  return { html, cached: false };
+}
+
+async function openArchive() {
+  if (!records.length) { setStatus('Nothing captured yet.'); return; }
   try {
-    const tpl = await (await fetch(chrome.runtime.getURL('lib/viewer.html'))).text();
-    const html = XB.buildArchive(XB.classifyAll(records), tpl, {
-      title: 'X bookmarks',
-      meta: { count: records.length, captured_at: meta.updated_at || null, prev_at: meta.prev_at || null },
-    });
-    await chrome.storage.local.set({ xb_html: html });
-    download('bookmarks.html', html, 'text/html');
+    const r = await ensureArchive(false);
     chrome.tabs.create({ url: chrome.runtime.getURL('host.html') });
-    setStatus(`Archive built — opened in a new tab, saved to Downloads.`);
+    setStatus(r.cached ? 'Opened the cached archive.' : 'Archive built and opened.');
   } catch (e) {
     setStatus('Build failed: ' + e.message);
   }
+}
+
+async function rebuildArchive(e) {
+  if (e) e.preventDefault();
+  if (!records.length) { setStatus('Nothing captured yet.'); return; }
+  try {
+    const r = await ensureArchive(true);
+    download('bookmarks.html', r.html, 'text/html');
+    chrome.tabs.create({ url: chrome.runtime.getURL('host.html') });
+    setStatus('Rebuilt — opened and saved to Downloads.');
+  } catch (e) {
+    setStatus('Build failed: ' + e.message);
+  }
+}
+
+// after a capture ends, build once in the background so the next Open is instant
+function autoBuild() {
+  ensureArchive(false).catch(() => {});
 }
 
 /* ---------- optional AI classification ---------- */
@@ -294,7 +336,8 @@ async function main() {
     setStatus('Starting…'); await send('start');
   };
 
-  $('#html').onclick = buildHtml;
+  $('#html').onclick = openArchive;
+  $('#rebuild').onclick = rebuildArchive;
   $('#json').onclick = (e) => {
     e.preventDefault();
     if (!records.length) { setStatus('Nothing captured yet.'); return; }
@@ -324,7 +367,7 @@ async function main() {
   $('#openx').onclick = (e) => { e.preventDefault(); chrome.tabs.create({ url: 'https://x.com/i/history' }); };
   $('#clear').onclick = async (e) => {
     e.preventDefault();
-    await chrome.storage.local.remove([STORE, META]);
+    await chrome.storage.local.remove([STORE, META, 'xb_html', 'xb_html_ver']);
     await refresh();
     $('#aiStatus').textContent = 'Cleared.';
   };
@@ -349,7 +392,7 @@ async function main() {
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (!msg || msg.type !== 'xb-progress') return;
-    if (msg.phase === 'done') { setRunning(false); refresh(); return; }
+    if (msg.phase === 'done') { setRunning(false); refresh().then(autoBuild); return; }
     // only a fresh run can put the popup back into "capturing" — late payloads after
     // Stop must not resurrect it
     if (msg.phase === 'start' || msg.phase === 'starting') {

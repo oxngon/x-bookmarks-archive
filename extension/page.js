@@ -131,6 +131,13 @@
     running = true;
     stats = { rounds: 0, stalls: 0, payloads: 0, height: 0 };
     POST({ kind: 'progress', phase: 'start', ...stats });
+    // begin at the top: a tab left scrolled from a previous run would start from a mid-list
+    // cursor and never fetch the newest bookmarks
+    const sc0 = biggestScroller();
+    if (sc0) sc0.scrollTop = 0;
+    window.scrollTo(0, 0);
+    await sleep(1200);
+    if (!running) return;
     while (running) {
       if (pausedUntil > Date.now()) {
         await sleep(Math.min(2000, pausedUntil - Date.now()));

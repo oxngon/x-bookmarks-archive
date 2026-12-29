@@ -80,11 +80,18 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     ok(count === 707, 'captured 707 bookmarks (got ' + count + ')');
     ok(perr.length === 0, 'no popup errors: ' + perr.join(' | '));
 
-    // exports
+    // the archive is built once when the capture ends, then opened from cache
+    await sleep(2500);
     await popup.evaluate(() => document.querySelector('#html').click());
+    await sleep(1200);
+    ok(!fs.existsSync(path.join(DL, 'bookmarks.html')), 'Open archive does not re-download');
+    const cachedStatus = await popup.evaluate(() => document.querySelector('#status').textContent);
+    ok(/cached/i.test(cachedStatus), 'Open archive used the cached build (' + cachedStatus + ')');
+    // Rebuild forces a fresh build + a download
+    await popup.evaluate(() => document.querySelector('#rebuild').click());
     for (let i = 0; i < 30 && !fs.existsSync(path.join(DL, 'bookmarks.html')); i++) await sleep(500);
     const htmlPath = path.join(DL, 'bookmarks.html');
-    ok(fs.existsSync(htmlPath), 'bookmarks.html downloaded');
+    ok(fs.existsSync(htmlPath), 'bookmarks.html downloaded on Rebuild');
     if (fs.existsSync(htmlPath)) {
       const html = fs.readFileSync(htmlPath, 'utf8');
       ok((html.match(/"tweet_id":/g) || []).length === 707, 'html embeds 707 records');
@@ -114,7 +121,7 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
       // the in-extension open (sandboxed frame) must render too
       await sleep(800);
       const host = (await browser.pages()).find((p) => p.url().includes('host.html'));
-      ok(!!host, 'Build archive opened the archive tab');
+      ok(!!host, 'Open archive opened the archive tab');
       if (host) {
         await sleep(800);
         const fr = await (await host.$('#f')).contentFrame();

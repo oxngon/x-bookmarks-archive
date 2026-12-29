@@ -32,9 +32,14 @@ The button follows you: on any other page it says **Open x.com bookmarks** (open
 X but not on your bookmarks it says **Go to bookmarks**, and on the bookmarks page it becomes
 **Start capture**.
 
-The page scrolls itself. When it reaches the end the popup says *Done*. Then
-**Build archive** — it opens in a new tab and saves `bookmarks.html` to Downloads (JSON / CSV
-are one click away next to it).
+The page scrolls itself, starting from the top of the timeline so the newest bookmarks are
+never skipped. When it reaches the end the popup says *Done* and the archive is built once, in
+the background.
+
+**Open archive** then just opens that build in a new tab — no re-classifying, no rebuild, no
+duplicate downloads (a cache stamp of records + labels + template decides when a rebuild is
+actually needed). **Rebuild** forces a fresh build and saves `bookmarks.html` to Downloads;
+JSON / CSV sit next to it.
 
 Re-running merges: posts already captured are not duplicated, new ones are added. It is a
 snapshot, not a sync — run it again whenever you want a fresh one.
@@ -46,6 +51,8 @@ snapshot, not a sync — run it again whenever you want a fresh one.
 - **Search** across text, author and tags; `/` focuses it, `Esc` clears.
 - **Sort**: newest bookmarked, newest posted, most liked.
 - **Filters**: category (sidebar index or header dropdown), actionable only, has media.
+- **Built once, opened many times**: the HTML is cached in extension storage and only
+  regenerated when the records, their labels or the template change.
 - **Compact** density toggle for scanning; `j` / `k` move between posts, `Enter` expands.
 - **Expand** only appears on posts that are actually clipped, and the whole post is clickable.
 - Renders 120 posts at a time, so a 5,000-post library doesn't freeze the tab.
