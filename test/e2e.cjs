@@ -63,7 +63,7 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     await client.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
 
     await mock.bringToFront();
-    await popup.evaluate(() => document.querySelector('#start').click());
+    await popup.evaluate(() => document.querySelector('#primary').click());
 
     // wait for the capture to finish (driver stops after 4 stalls of 2.2s)
     let status = '', count = 0;
@@ -71,10 +71,10 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
       await sleep(1000);
       status = await popup.evaluate(() => document.querySelector('#status').textContent);
       count = Number(await popup.evaluate(() => document.querySelector('#count').textContent));
-      if (status.startsWith('done')) break;
+      if (/^done/i.test(status)) break;
     }
     console.log('  status:', status);
-    ok(status.startsWith('done'), 'capture reported done');
+    ok(/^done/i.test(status), 'capture reported done');
     ok(count === 707, 'captured 707 bookmarks (got ' + count + ')');
     ok(perr.length === 0, 'no popup errors: ' + perr.join(' | '));
 
@@ -88,15 +88,26 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
       ok((html.match(/"tweet_id":/g) || []).length === 707, 'html embeds 707 records');
       const v = await browser.newPage();
       await v.goto('file://' + htmlPath, { waitUntil: 'load' });
-      const meta = await v.evaluate(() => document.querySelector('#meta').textContent);
-      const cards = await v.evaluate(() => document.querySelectorAll('.card').length);
-      ok(meta.startsWith('707') && cards === 707, 'archive renders 707 cards (' + meta + ')');
-      // category nav + filters work
+      const shown = await v.evaluate(() => document.querySelector('#shown').textContent);
+      const items = await v.evaluate(() => document.querySelectorAll('.item').length);
+      ok(shown === '707' && items === 120, 'archive knows 707, renders first 120 (' + shown + '/' + items + ')');
+      await v.evaluate(() => document.querySelector('#more').click());
+      const items2 = await v.evaluate(() => document.querySelectorAll('.item').length);
+      ok(items2 === 240, 'show more appends a page (' + items2 + ')');
       const nav = await v.evaluate(() => document.querySelectorAll('#nav .cat').length);
-      ok(nav > 5, 'category nav rendered (' + nav + ' entries)');
+      ok(nav > 3, 'category nav rendered (' + nav + ' entries)');
       await v.evaluate(() => { const i = document.querySelector('#q'); i.value = 'bitcoin'; i.dispatchEvent(new Event('input')); });
-      const filtered = await v.evaluate(() => document.querySelectorAll('.card').length);
+      const filtered = await v.evaluate(() => Number(document.querySelector('#shown').textContent));
       ok(filtered > 0 && filtered < 707, 'search filters (' + filtered + ' hits for "bitcoin")');
+      await v.evaluate(() => { const i = document.querySelector('#q'); i.value = ''; i.dispatchEvent(new Event('input')); });
+      const expanded = await v.evaluate(() => {
+        const el = [...document.querySelectorAll('.item')].find((x) => !x.querySelector('.more').hidden);
+        if (!el) return null;
+        const before = el.querySelector('.text').getBoundingClientRect().height;
+        el.querySelector('.text').click();
+        return { open: el.classList.contains('open'), before, after: el.querySelector('.text').getBoundingClientRect().height };
+      });
+      ok(expanded && expanded.open && expanded.after > expanded.before, 'click expands a clipped post (' + JSON.stringify(expanded) + ')');
       await v.close();
     }
 
@@ -123,8 +134,8 @@ const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, conso
     // second run must be idempotent: nothing added
     const before = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
     await mock.bringToFront();
-    await popup.evaluate(() => document.querySelector('#start').click());
-    for (let i = 0; i < 60; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (s.startsWith('done')) break; }
+    await popup.evaluate(() => document.querySelector('#primary').click());
+    for (let i = 0; i < 60; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (/^done/i.test(s)) break; }
     const after = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
     ok(before === after && after === 707, 're-capture is idempotent (' + before + ' → ' + after + ')');
   } finally {

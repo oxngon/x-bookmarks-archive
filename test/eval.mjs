@@ -8,7 +8,7 @@ const args = process.argv.slice(2);
 const FX = args[args.indexOf('--fixtures') + 1];
 
 const ctx = vm.createContext({});
-for (const f of ['lib/extract.js', 'lib/classify.js']) {
+for (const f of ['lib/extract.js', 'lib/categories.js', 'lib/classify.js']) {
   vm.runInContext(fs.readFileSync(path.join(import.meta.dirname, '..', 'extension', f), 'utf8'), ctx);
 }
 const XB = ctx.XB;
@@ -32,7 +32,15 @@ function csv(text) {
 }
 
 const rows = csv(fs.readFileSync(path.join(FX, 'bookmarks-organised.csv'), 'utf8'));
-const LABEL_TO_SLUG = Object.fromEntries(Object.entries(XB.CAT_LABELS).map(([k, v]) => [v, k]));
+// labels used by the older 12-category labelling → slugs in the current taxonomy
+const OLD = {
+  'AI & LLMs': 'ai', 'Crypto & Web3': 'crypto', 'Trading & Markets': 'trading',
+  'Design & UI/UX': 'design', 'Dev Tools & Code': 'dev', 'SEO & Growth': 'business',
+  'Startups & Business': 'business', 'Ideas & Thinking': 'self',
+  'Geopolitics & News': 'politics', 'Society & Culture': 'culture',
+  'Humor & Wholesome': 'humor', 'Unclassified': 'misc',
+};
+const LABEL_TO_SLUG = OLD;
 
 let catHit = 0, actHit = 0, actPos = 0, actPred = 0, tagHit = 0, tagTotal = 0, n = 0;
 const miss = new Map();

@@ -1,19 +1,17 @@
 # X Bookmarks Archive
 
-Your X bookmarks, offline — in one click.
+Your X bookmarks, offline, in one click.
 
-A tiny browser extension that takes a snapshot of your bookmarks and turns it into
-three files that live on your disk:
+A browser extension that takes a snapshot of your bookmarks and writes three files to disk:
 
-- `bookmarks.html` — one self-contained page (no server, no dependencies): search,
-  category sidebar, tags, "actionable only" and "has media" filters, expandable long posts.
-- `bookmarks.json` — the flat records (text, author, timestamps, media URLs, likes).
-- `bookmarks.csv` — the same, for spreadsheets.
+- **`bookmarks.html`** — one self-contained page: search, category index, tags, sort, filters.
+- **`bookmarks.json`** — flat records (text, author, dates, media URLs, likes, category).
+- **`bookmarks.csv`** — the same, for spreadsheets.
 
-Everything runs in your browser. No account, no server, no telemetry, no API key.
+No account, no server, no telemetry, no API key. Everything runs in your browser.
 
-X's own data export does not include bookmarks, and the official API stops at 800 of
-them. This reads the same timeline your browser already loads.
+X's own data export does not include bookmarks, and the official API stops at 800 of them.
+This reads the same timeline your browser already loads.
 
 ## Install
 
@@ -24,114 +22,128 @@ git clone https://github.com/oxngon/x-bookmarks-archive
 ```
 
 1. `brave://extensions` (or `chrome://extensions`) → enable **Developer mode**
-2. **Load unpacked** → select the `extension/` folder
+2. **Load unpacked** → select the `extension/` folder (the one with `manifest.json`)
 3. Open `x.com/i/history` and click the **Bookmarks** tab (or the old `x.com/i/bookmarks`)
-4. Click the extension icon → **Start capture** → leave the tab open
+4. Click the extension icon → **Start capture** → keep that tab in front
 
-The page scrolls itself. When it reaches the end, the popup says *done*. Then
-**Build archive HTML**, **Export JSON** or **Export CSV**.
+The page scrolls itself. When it reaches the end the popup says *Done*. Then
+**Build archive** (or JSON / CSV).
 
-Re-running merges: bookmarks already captured are not duplicated, new ones are added.
-The archive is a snapshot, not a sync — re-run whenever you want a fresh one.
+Re-running merges: posts already captured are not duplicated, new ones are added. It is a
+snapshot, not a sync — run it again whenever you want a fresh one.
+
+## The archive
+
+- **Index, not cards.** A single reading column, hairline rules, post text set in a serif;
+  metadata and controls in sans. Light by default, follows `prefers-color-scheme`.
+- **Search** across text, author and tags; `/` focuses it, `Esc` clears.
+- **Sort**: newest bookmarked, newest posted, most liked.
+- **Filters**: category, actionable only, has media.
+- **Compact** density toggle for scanning; `j` / `k` move between posts, `Enter` expands.
+- **Expand** only appears on posts that are actually clipped, and the whole post is clickable.
+- Renders 120 posts at a time, so a 5,000-post library doesn't freeze the tab.
+
+## Categories
+
+**Offline by default.** 22 general-interest categories in `extension/lib/categories.js` —
+plain data: each entry has a slug, a label and a list of words. A post's category is the
+entry with the most distinct keyword hits; tags are the words that matched. No hits → it
+stays **Unclassified** rather than guessing. Edit that file to add, remove or re-weight
+categories.
+
+**Optional: your own AI.** Settings → *Use my AI to categorise*. Point it at any
+OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, Ollama, LM Studio) with a model and
+key. Leave the category box empty and the model proposes 8–14 categories from a sample of
+your library; edit the list if you want, press Classify again, and every post is labelled in
+batches of 40. Results are cached per post, so a re-run only pays for new ones.
+
+- Only the post text and its id are sent — no handle, no URL, no media.
+- The key is stored in `chrome.storage.local` and sent only to the endpoint you configure.
+- The extension asks for permission for that one origin at the moment you press Classify.
+- The offline classifier stays the default and always works with no key.
+
+Measured on a 707-bookmark library labelled by an LLM for comparison: the offline
+classifier matches 47.5% of categories exactly (it was tuned for a crypto/design-heavy
+library, so expect it to be better on general-interest content and worse on niche topics).
+The AI mode exists precisely because 47.5% is not good enough for a stranger's library.
 
 ## How it works
 
 ```
-x.com tab ── page.js (MAIN world) ──┐  hooks window.fetch / XHR, reads the JSON
-                                    │  X itself gets for the bookmarks timeline,
-                                    │  and scrolls the timeline until it stops growing
+x.com tab ── page.js (MAIN world) ──┐  hooks window.fetch / XHR, reads the JSON X itself
+                                    │  gets for the timeline, scrolls until it stops growing
                                     ▼
                     content.js (isolated) ── extract.js ── chrome.storage.local
                                     │
                           popup.html ── classify.js ── archive.js ── download
 ```
 
-- **No cookies are read, no requests are forged, no `x-client-transaction-id` is
-  faked.** The page makes every request; the extension only reads the responses.
-  That is why it survives X rotating query ids — it never needs to know them.
-- Records are keyed by tweet id, so capture is idempotent and resumable: run it
-  again, scroll, and the union is kept.
-- Unavailable or deleted posts (X returns an empty `tweet_results.result`) are
-  skipped instead of producing blank rows.
+- **No cookies are read, no requests are forged, no `x-client-transaction-id` is faked.**
+  The page makes every request; the extension only reads the responses. That is why it
+  survives X rotating query ids — it never needs to know them.
+- Records are keyed by tweet id: capture is idempotent and resumable. Run it again, scroll,
+  the union is kept.
+- Unavailable or deleted posts (empty `tweet_results.result`) are skipped, not blanked.
+- Quoted and retweeted posts are never counted as bookmarks of their own.
+- If X answers 429 the driver pauses 30 seconds and retries once, instead of hammering.
+- `bookmarks.json` can be imported back into the extension (Settings → Import), so the
+  archive is the source of truth, not browser storage.
 
 ## Limits — read these
 
-- **Scroll capture, not cursor pagination.** It needs the tab open and takes about
-  two seconds per page of 20–60 bookmarks. 700 bookmarks ≈ 2–3 minutes.
-- **Text and metadata only.** Media URLs are recorded; the files are not downloaded.
-  X's CDN links expire eventually — export early if you care about the media.
-- **A snapshot, not a sync.** No incremental diff against X, no deletion tracking.
-- **Not tested on Firefox.** Chromium only (Brave is what it was built on).
-- **This replays X's private web API**, which their terms do not allow for
-  automation. That is a real ToS statement, not a disclaimer. One manual run on your
-  own account at human pacing is the intended use — not a scheduled crawler, not a
-  loop, not a fleet of accounts.
-
-Account safety, honestly: the factors that correlate with locks are datacenter IPs,
-bulk sustained request volume, search endpoints, and relogin loops. One low-volume
-read of your own bookmarks from your home IP, at ~2s per page, no retries, does not
-match that pattern. The realistic worst case is a verification challenge. Waiting
-always costs nothing — you decide.
-
-## The offline classifier
-
-No LLM, no API key, no network: `classify.js` is an ordered keyword lexicon over the
-tweet text plus a hashtag fallback. It assigns a category, up to three tags, and an
-`actionable` flag (looks like a how-to / list / tool / prompt).
-
-It is deliberately conservative — a post that matches nothing lands in
-**Unclassified** rather than a wrong category.
-
-Measured against a 707-bookmark library that was labelled by an LLM for comparison:
-
-| metric | value |
-| --- | --- |
-| category exact match | 49.8% |
-| actionable accuracy | 71.1% |
-| tag recall | 32.2% |
-
-So: good enough to browse and search, not a substitute for a model. Tune `LEX` in
-`extension/lib/classify.js` if a category matters to you — it is a plain array of
-`[tag, /regex/]`.
+- **Scroll capture, not cursor pagination.** Needs the tab open and in front; ~2.2s per page.
+  700 bookmarks ≈ 2–3 minutes. A backgrounded tab gets throttled and the scroll stalls.
+- **Text and metadata only.** Media URLs are recorded; files are not downloaded. X's CDN
+  links expire eventually.
+- **A snapshot, not a sync.** No deletion tracking, no incremental diff.
+- **Bookmark folders** are not walked yet (v1.1). A post filed in a folder still appears in
+  All Bookmarks, so nothing is lost by capturing the main timeline.
+- **Not tested on Firefox.** Chromium only.
+- **This replays X's private web API**, which their terms do not allow for automation. One
+  manual run on your own account at human pacing is the intended use — not a scheduled
+  crawler, not a loop, not a fleet of accounts. The realistic worst case is a verification
+  challenge. Waiting always costs nothing.
 
 ## Development
 
 ```bash
-# unit + real-fixture tests (extraction must reproduce a known-good export exactly)
-node test/run.mjs --fixtures /path/to/archive-dir   # bookmarks-raw.json + bookmarks.jsonl
+# extraction must reproduce a known-good export exactly
+node test/run.mjs --fixtures /path/to/archive-dir    # bookmarks-raw.json + bookmarks.jsonl
 
-# how well the classifier agrees with a labelled set
+# offline classifier agreement with a labelled set
 node test/eval.mjs --fixtures /path/to/archive-dir
 
-# end-to-end: real Chromium, the real extension, a mock X timeline
-#   (needs puppeteer-core; the mock server replays real payloads, 707 of them)
+# end-to-end: real Chromium + real extension + mock X timeline (needs puppeteer-core)
 NODE_PATH=/path/to/node_modules node test/e2e.cjs
+NODE_PATH=/path/to/node_modules node test/e2e-ai.cjs   # mock OpenAI-compatible endpoint
 
 # rebuild an archive from an exported bookmarks.json
 node tools/build-archive.mjs bookmarks.json -o bookmarks.html
 ```
 
-`test/e2e.cjs` loads the extension into Chromium with `--load-extension`, points it
-at a local mock of the bookmarks timeline, clicks **Start capture**, and asserts:
-707 records captured, HTML renders 707 cards, search filters, JSON/CSV exports, and
-that a second capture adds nothing.
+`test/e2e.cjs` loads the extension with `--load-extension`, points it at a local mock of the
+bookmarks timeline, clicks Start capture, and asserts 707 records, the archive's rendering,
+windowed paging, search, expand, JSON/CSV exports and idempotent re-capture.
+`test/e2e-ai.cjs` does the same for the optional AI path against a mock endpoint.
 
 ## Layout
 
 ```
 extension/
-  manifest.json      MV3, permissions: storage, unlimitedStorage, activeTab
-  page.js            MAIN world: fetch/XHR hook + scroll driver
+  manifest.json      MV3 — storage, unlimitedStorage, activeTab, optional host permission
+  page.js            MAIN world: fetch/XHR hook, scroll driver, 429 pause
   content.js         isolated bridge → extract → chrome.storage.local
-  popup.html/js      UI, exports, archive build
+  popup.html/js      UI, exports, AI settings, import
   lib/extract.js     raw GraphQL payloads → flat records (snake_case + camelCase)
-  lib/classify.js    keyword lexicon → category, tags, actionable
+  lib/categories.js  the default taxonomy (edit this)
+  lib/classify.js    keyword classifier + AI-label passthrough
   lib/archive.js     records → single-file HTML / CSV
-  lib/viewer.html    the archive template (placeholders __DATA__ etc.)
-test/                unit, eval, mock server, e2e
+  lib/viewer.html    the archive template
+test/                unit, eval, mock servers, two e2e suites
 tools/               CLI archive builder
+PLAN.md              design + scope notes
 ```
 
 ## License
 
-MIT
+MIT — made by [@oxngon](https://x.com/oxngon)

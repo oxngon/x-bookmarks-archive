@@ -1,118 +1,305 @@
-/* popup.js — UI + export. Reads records from chrome.storage.local. */
+/* popup.js — UI, exports, optional AI classification. Records live in chrome.storage.local. */
 const XB = globalThis.XB;
 const STORE = 'xb_records';
 const META = 'xb_meta';
+const AI = 'xb_ai';
 const $ = (s) => document.querySelector(s);
 
 let records = [];
+let meta = {};
 let tabId = null;
 let tabUrl = '';
+let running = false;
+
+/* ---------- helpers ---------- */
 
 function download(name, text, mime) {
-  const blob = new Blob([text], { type: mime });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const a = document.createElement('a');
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+const fmtDate = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' +
+    d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+};
+
+function setStatus(t) { $('#status').textContent = t || ''; }
+
 async function refresh() {
   const got = await chrome.storage.local.get([STORE, META]);
   records = Object.values(got[STORE] || {});
+  meta = got[META] || {};
   $('#count').textContent = records.length;
-  const m = got[META];
-  if (m && m.ops && Object.keys(m.ops).length) $('#ops').textContent = 'graphql: ' + fmtOps(m.ops);
-  $('#last').textContent = m && m.updated_at
-    ? `last capture ${m.updated_at.slice(0, 16).replace('T', ' ')} UTC`
-    : 'no capture yet';
-  const onBm = /\/(i\/bookmarks|i\/history)/.test(tabUrl || '');
-  $('#warn').style.display = onBm ? 'none' : 'block';
-  $('#warn').textContent = onBm ? '' : 'Open x.com/i/history and click the Bookmarks tab first.';
+  $('#last').textContent = meta.updated_at
+    ? 'last snapshot ' + fmtDate(meta.updated_at)
+    : 'no snapshot yet';
+  const onHistory = /\/(i\/history|i\/bookmarks)/.test(tabUrl || '');
+  $('#hint').textContent = onHistory
+    ? 'Ready — keep this tab in front while it scrolls.'
+    : 'Open x.com/i/history first.';
+  $('#html').disabled = !records.length;
+  for (const id of ['#json', '#csv']) $(id).classList.toggle('off', !records.length);
+  $('#hint').style.color = records.length && !onHistory ? 'var(--faint)' : '';
 }
 
-function fmtOps(ops) {
-  const e = Object.entries(ops || {}).sort((a, b) => b[1] - a[1]);
-  return e.length ? e.map(([k, v]) => `${k}\u00d7${v}`).join(' \u00b7 ') : '';
+function setRunning(on) {
+  running = on;
+  const b = $('#primary');
+  b.textContent = on ? 'Stop capture' : 'Start capture';
+  b.classList.toggle('stop', on);
+  $('#bar').classList.toggle('run', on);
+  if (!on) $('#bar').querySelector('i').style.width = '';
+}
+
+/* ---------- capture ---------- */
+
+async function send(cmd) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) { tabId = tab.id; tabUrl = tab.url || ''; }
+  if (tabId == null) return;
+  chrome.tabs.sendMessage(tabId, { cmd }, () => {
+    if (chrome.runtime.lastError) setStatus('Reload the x.com tab, then try again.');
+  });
 }
 
 async function poll() {
   if (tabId == null) return;
   try {
     const st = await chrome.tabs.sendMessage(tabId, { cmd: 'status' });
-    if (st && st.last && st.last.phase && st.last.phase !== 'idle') {
-      const l = st.last;
-      $('#status').textContent = l.phase === 'done'
-        ? `done — ${st.count} bookmarks${l.ended ? ' (end of list reached)' : ''}`
-        : `capturing… ${l.payloads || 0} graphql responses, ${st.count} bookmarks`;
-      const o = fmtOps(l.ops);
-      const oo = fmtOps(l.other);
-      $('#ops').textContent = (o ? 'graphql: ' + o : '') + (oo ? (o ? '\n' : '') + 'other: ' + oo : '');
+    if (!st || !st.last) return;
+    const l = st.last;
+    if (l.phase === 'starting' || l.phase === 'start' || l.phase === 'scroll' || l.phase === 'capture') {
+      setRunning(true);
+      setStatus(`Capturing… ${st.count} posts`);
+    } else if (l.phase === 'waiting') {
+      setStatus('Rate limited by X — waiting 30s…');
+    } else if (l.phase === 'done') {
+      setRunning(false);
+      const tail = l.errored ? ' (X showed an error — try again later)' : l.ended ? ' (end of list)' : '';
+      setStatus(`Done — ${st.count} posts${tail}`);
+      refresh();
     }
-  } catch (_) { /* tab may have navigated */ }
+  } catch (_) { /* tab navigated */ }
 }
 
-async function send(cmd) {
-  // Re-query: the popup is always opened over the tab the user is looking at,
-  // and the active tab can change between popup load and the click.
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab) { tabId = tab.id; tabUrl = tab.url || ''; }
-  if (tabId == null) return;
-  chrome.tabs.sendMessage(tabId, { cmd }, () => {
-    if (chrome.runtime.lastError) $('#status').textContent = 'Reload the x.com tab, then try again.';
-  });
+/* ---------- exports ---------- */
+
+async function buildHtml() {
+  if (!records.length) { setStatus('Nothing captured yet.'); return; }
+  setStatus('Building archive…');
+  try {
+    const tpl = await (await fetch(chrome.runtime.getURL('lib/viewer.html'))).text();
+    const html = XB.buildArchive(XB.classifyAll(records), tpl, {
+      title: 'X bookmarks',
+      meta: { count: records.length, captured_at: meta.updated_at || null, prev_at: meta.prev_at || null },
+    });
+    download('bookmarks.html', html, 'text/html');
+    setStatus(`Archive built — ${records.length} posts`);
+  } catch (e) {
+    setStatus('Build failed: ' + e.message);
+  }
 }
+
+/* ---------- optional AI classification ---------- */
+
+const aiCfg = () => ({
+  base: ($('#base').value || 'https://api.openai.com/v1').trim(),
+  model: ($('#model').value || 'gpt-4o-mini').trim(),
+  key: ($('#key').value || '').trim(),
+  on: $('#aiOn').checked,
+  tax: ($('#tax').value || '').split('\n').map((s) => s.trim()).filter(Boolean),
+});
+
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+async function llm(cfg, messages) {
+  const url = cfg.base.replace(/\/+$/, '') + '/chat/completions';
+  const body = { model: cfg.model, messages, temperature: 0 };
+  let res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key },
+    body: JSON.stringify(Object.assign({ response_format: { type: 'json_object' } }, body)),
+  });
+  if (!res.ok && res.status === 400) {
+    // some endpoints reject response_format — retry plain
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key },
+      body: JSON.stringify(body),
+    });
+  }
+  if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + (await res.text()).slice(0, 160));
+  const j = await res.json();
+  const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  return JSON.parse(txt.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim());
+}
+
+async function ensureOrigin(cfg) {
+  let origin;
+  try { origin = new URL(cfg.base).origin + '/*'; } catch (_) { throw new Error('Bad API base URL'); }
+  const has = await chrome.permissions.contains({ origins: [origin] });
+  if (!has) {
+    const ok = await chrome.permissions.request({ origins: [origin] });
+    if (!ok) throw new Error('Permission for ' + origin + ' was not granted');
+  }
+}
+
+async function proposeTaxonomy(cfg) {
+  const sample = records.slice(0, 220).map((r) => r.text.replace(/\s+/g, ' ').slice(0, 220)).join('\n---\n');
+  const out = await llm(cfg, [
+    { role: 'system', content: 'You design concise bookmark taxonomies. Reply with JSON only: {"categories":["Label", ...]}. 8 to 14 labels, Title Case, mutually exclusive, short (1-4 words), specific to the library you are shown. No generic labels like "Misc" or "Other".' },
+    { role: 'user', content: 'Here is a sample of the library:\n\n' + sample },
+  ]);
+  const cats = (out.categories || []).map(String).filter(Boolean);
+  if (cats.length < 3) throw new Error('Model returned too few categories');
+  return cats;
+}
+
+async function classifyWithAI() {
+  const cfg = aiCfg();
+  if (!cfg.key) { $('#aiStatus').textContent = 'Add an API key first.'; return; }
+  if (!records.length) { $('#aiStatus').textContent = 'Capture some bookmarks first.'; return; }
+  const btn = $('#aiGo');
+  btn.disabled = true;
+  try {
+    await ensureOrigin(cfg);
+    if (!cfg.tax.length) {
+      $('#aiStatus').textContent = 'Proposing categories…';
+      cfg.tax = await proposeTaxonomy(cfg);
+      $('#tax').value = cfg.tax.join('\n');
+      await saveAi(cfg);
+      $('#aiStatus').textContent = 'Proposed ' + cfg.tax.length + ' categories — edit the list above if you like, then press Classify again.';
+      btn.disabled = false;
+      return;
+    }
+    const cats = cfg.tax.map((label) => ({ slug: slug(label), label }));
+    const todo = records.filter((r) => !(r.cat_source === 'llm' && r.cat && cats.some((c) => c.slug === r.cat)));
+    let done = 0;
+    for (let i = 0; i < todo.length; i += 40) {
+      const batch = todo.slice(i, i + 40);
+      const items = batch.map((r) => ({ id: r.tweet_id, text: r.text.replace(/\s+/g, ' ').slice(0, 600) }));
+      $('#aiStatus').textContent = `Classifying ${done}/${todo.length}…`;
+      const out = await llm(cfg, [
+        { role: 'system', content: 'You label saved posts. Reply with JSON only: {"items":[{"id":"…","category":"…","tags":["…"],"actionable":true|false}]}. "category" must be exactly one of: ' + cats.map((c) => c.label).join(', ') + '. Use 1-3 lowercase tags. actionable = the post gives something to do, try, read or build (how-to, list, tool, prompt, repo). Return one item per input id, same ids.' },
+        { role: 'user', content: JSON.stringify(items) },
+      ]);
+      const byId = new Map((out.items || []).map((x) => [String(x.id), x]));
+      const patch = {};
+      for (const r of batch) {
+        const hit = byId.get(String(r.tweet_id));
+        if (!hit) continue;
+        const c = cats.find((x) => x.label === hit.category || x.slug === slug(String(hit.category || ''))) || null;
+        r.cat = c ? c.slug : 'misc';
+        r.cat_label = c ? c.label : 'Unclassified';
+        r.tags = (hit.tags || []).slice(0, 4).map((t) => String(t).toLowerCase());
+        r.actionable = !!hit.actionable;
+        r.cat_source = 'llm';
+        patch[r.tweet_id] = r;
+      }
+      done += batch.length;
+      await chrome.storage.local.set({ [STORE]: Object.fromEntries(records.map((r) => [r.tweet_id, r])) });
+      $('#aiStatus').textContent = `Classifying ${done}/${todo.length}…`;
+    }
+    await refresh();
+    $('#aiStatus').textContent = todo.length
+      ? `Classified ${todo.length} posts with ${cfg.model}.`
+      : 'Already classified with this taxonomy.';
+  } catch (e) {
+    $('#aiStatus').textContent = 'AI failed: ' + e.message;
+  }
+  btn.disabled = false;
+}
+
+async function saveAi(cfg) {
+  await chrome.storage.local.set({ [AI]: cfg });
+}
+
+async function loadAi() {
+  const got = await chrome.storage.local.get([AI]);
+  const c = got[AI] || {};
+  $('#aiOn').checked = !!c.on;
+  $('#base').value = c.base || '';
+  $('#model').value = c.model || '';
+  $('#key').value = c.key || '';
+  $('#tax').value = (c.tax || []).join('\n');
+}
+
+/* ---------- main ---------- */
 
 async function main() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab) { tabId = tab.id; tabUrl = tab.url || ''; }
   await refresh();
+  await loadAi();
 
-  $('#start').onclick = () => { $('#status').textContent = 'starting…'; send('start'); };
-  $('#stop').onclick = () => send('stop');
-  $('#open').onclick = () => chrome.tabs.create({ url: 'https://x.com/i/history' });
-  $('#dbg').onclick = async () => {
-    const st = await chrome.storage.local.get([META]);
-    const m = st[META] || {};
-    const out = { count: records.length, ops: m.ops || {}, recOps: m.recOps || {}, other: m.other || {},
-                  parseFails: m.parseFails || 0, rounds: m.rounds || 0, ended: !!m.ended,
-                  sample: records.length ? undefined : m.sample };
-    const txt = JSON.stringify(out, null, 1);
-    try { await navigator.clipboard.writeText(txt); $('#status').textContent = 'debug json copied to clipboard'; }
-    catch (_) { download('xb-debug.json', txt, 'application/json'); $('#status').textContent = 'debug json saved'; }
-  };
-  $('#clear').onclick = () => {
-    chrome.storage.local.remove([STORE, META]).then(() => { $('#status').textContent = 'cleared'; refresh(); });
+  $('#primary').onclick = async () => {
+    if (running) { await send('stop'); setRunning(false); setStatus('Stopped — captured posts are kept.'); }
+    else { setStatus('Starting…'); await send('start'); }
   };
 
-  $('#json').onclick = () => {
-    if (!records.length) { $('#status').textContent = 'nothing captured yet — run Start capture first'; return; }
+  $('#html').onclick = buildHtml;
+  $('#json').onclick = (e) => {
+    e.preventDefault();
+    if (!records.length) { setStatus('Nothing captured yet.'); return; }
     download('bookmarks.json', JSON.stringify(XB.sortRecords(records), null, 1), 'application/json');
   };
-  $('#csv').onclick = () => {
-    if (!records.length) { $('#status').textContent = 'nothing captured yet — run Start capture first'; return; }
+  $('#csv').onclick = (e) => {
+    e.preventDefault();
+    if (!records.length) { setStatus('Nothing captured yet.'); return; }
     download('bookmarks.csv', XB.toCsv(records), 'text/csv');
   };
-  $('#html').onclick = async () => {
-    if (!records.length) { $('#status').textContent = 'nothing captured yet — run Start capture first'; return; }
-    $('#status').textContent = 'building archive…';
+
+  $('#gear').onclick = () => {
+    const s = $('#settings');
+    const on = s.classList.toggle('on');
+    $('#main').style.display = on ? 'none' : '';
+    $('#gear').textContent = on ? 'Done' : 'Settings';
+  };
+
+  $('#aiGo').onclick = classifyWithAI;
+  $('#aiReset').onclick = async () => {
+    for (const r of records) { delete r.cat_source; delete r.cat_label; }
+    await chrome.storage.local.set({ [STORE]: Object.fromEntries(records.map((r) => [r.tweet_id, r])) });
+    await refresh();
+    $('#aiStatus').textContent = 'AI labels cleared — back to the offline classifier.';
+  };
+
+  $('#openx').onclick = (e) => { e.preventDefault(); chrome.tabs.create({ url: 'https://x.com/i/history' }); };
+  $('#clear').onclick = async (e) => {
+    e.preventDefault();
+    await chrome.storage.local.remove([STORE, META]);
+    await refresh();
+    $('#aiStatus').textContent = 'Cleared.';
+  };
+  $('#import').onclick = (e) => { e.preventDefault(); $('#file').click(); };
+  $('#file').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
     try {
-      const tpl = await (await fetch(chrome.runtime.getURL('lib/viewer.html'))).text();
-      const classified = XB.classifyAll(records);
-      const html = XB.buildArchive(classified, tpl, { title: 'X bookmarks' });
-      download('bookmarks.html', html, 'text/html');
-      $('#status').textContent = `built ${records.length} bookmarks → bookmarks.html`;
-    } catch (e) {
-      $('#status').textContent = 'build failed: ' + e.message;
-    }
+      const arr = JSON.parse(await f.text());
+      const list = Array.isArray(arr) ? arr : Object.values(arr);
+      const map = new Map(records.map((r) => [r.tweet_id, r]));
+      let added = 0;
+      for (const r of list) { if (r && r.tweet_id && !map.has(r.tweet_id)) { map.set(r.tweet_id, r); added++; } }
+      records = [...map.values()];
+      meta = Object.assign({}, meta, { count: records.length, updated_at: meta.updated_at || new Date().toISOString() });
+      await chrome.storage.local.set({ [STORE]: Object.fromEntries(records.map((r) => [r.tweet_id, r])), [META]: meta });
+      await refresh();
+      $('#aiStatus').textContent = `Imported ${added} posts (${records.length} total).`;
+    } catch (err) { $('#aiStatus').textContent = 'Import failed: ' + err.message; }
+    e.target.value = '';
   };
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'xb-progress') {
-      $('#status').textContent = msg.phase === 'done'
-        ? `done — ${msg.count} bookmarks${msg.ended ? ' (end of list reached)' : ''}`
-        : `capturing… ${msg.payloads || 0} graphql responses, ${msg.count} bookmarks`;
-      refresh();
+      if (msg.phase === 'done') { setRunning(false); refresh(); }
+      else if (msg.phase === 'waiting') setStatus('Rate limited by X — waiting 30s…');
+      else if (msg.phase === 'capture' || msg.phase === 'scroll' || msg.phase === 'start') { setRunning(true); setStatus(`Capturing… ${msg.count} posts`); }
     }
   });
 

@@ -15,6 +15,7 @@
       author: r.author,
       bookmarked_at: r.bookmarked_at,
       posted_at: r.posted_at,
+      first_seen_at: r.first_seen_at || null,
       text: r.text,
       cat: r.cat || 'misc',
       tags: r.tags || [],
@@ -26,18 +27,33 @@
     }));
   }
 
+  // Sidebar list: taxonomy order first, then any categories an AI pass introduced
+  // (they are not in the default taxonomy), each with the label the record carries.
+  function catsFor(records) {
+    const seen = new Map();
+    for (const r of records) {
+      if (!r.cat) continue;
+      if (!seen.has(r.cat)) seen.set(r.cat, r.cat_label || root.XB.CAT_LABELS[r.cat] || r.cat);
+    }
+    const order = root.XB.CAT_ORDER.filter((c) => seen.has(c)).map((c) => [c, seen.get(c)]);
+    const extra = [...seen.keys()].filter((c) => !root.XB.CAT_ORDER.includes(c)).map((c) => [c, seen.get(c)]);
+    return order.concat(extra);
+  }
+
   /** records must already be classified (XB.classifyAll). */
   function buildArchive(records, template, opts) {
     opts = opts || {};
     const payload = payloadOf(records);
-    const CATS = root.XB.CAT_ORDER.map(c => [c, root.XB.CAT_LABELS[c]]);
-    const dates = payload.map(p => (p.bookmarked_at || p.posted_at || '').slice(0, 10)).filter(Boolean).sort();
-    const range = dates.length ? `${dates[0]} → ${dates[dates.length - 1]}` : '';
+    const CATS = catsFor(records);
+    const meta = Object.assign({
+      count: payload.length,
+      captured_at: null,
+      prev_at: null,
+    }, opts.meta || {});
     return template
-      .replace('__TITLE__', opts.title || 'X bookmarks')
       .replace(/__TITLE__/g, opts.title || 'X bookmarks')
       .replace('__COUNT__', String(payload.length))
-      .replace('__RANGE__', range)
+      .replace('__META__', escJson(meta))
       .replace('__CATS__', escJson(CATS))
       .replace('__DATA__', escJson(payload));
   }
