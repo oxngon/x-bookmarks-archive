@@ -77,8 +77,3 @@ Capture the user's own X bookmarks into a local, searchable offline archive (HTM
 - Privacy policy URL: https://github.com/oxngon/x-bookmarks-archive/blob/main/PRIVACY.md
 - Screenshots: 3 × 1280×800 — kept out of the repo (they show a real library)
 - Icon: extension/icons/icon128.png
-
-## Trademark note (not for the dashboard)
-The listing uses the platform name "X" descriptively ("X bookmarks"). If a trademark complaint
-is filed, the fix is renaming to something like "Bookmarks Archive for X" or "Bookmark
-Snapshot". Not a blocker, just the fallback.
