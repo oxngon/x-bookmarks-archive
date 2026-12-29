@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>X bookmarks archive</title>
+<style>
+  :root { --bg:#0b0c0e; --panel:#121418; --panel2:#171a1f; --line:#23262d;
+          --fg:#e8eaed; --dim:#8b919c; --dim2:#5f6672; --accent:#7dd3fc; --ok:#86efac; }
+  * { box-sizing: border-box; }
+  body { margin:0; width:340px; background:var(--bg); color:var(--fg);
+         font:13.5px/1.5 ui-sans-serif,-apple-system,Segoe UI,Inter,Roboto,sans-serif; }
+  .wrap { padding:16px; }
+  h1 { font-size:15px; margin:0 0 2px; font-weight:650; letter-spacing:-.01em; }
+  .sub { color:var(--dim2); font-size:11.5px; margin-bottom:14px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:9px;
+          padding:11px 12px; margin-bottom:10px; }
+  .stat .n { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .stat .l { color:var(--dim); font-size:11.5px; }
+  .row { display:flex; gap:8px; margin-bottom:8px; }
+  button { flex:1; background:var(--panel2); color:var(--fg); border:1px solid var(--line);
+           border-radius:8px; padding:9px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+  button:hover { border-color:#3b4451; }
+  button.primary { background:#0f1c22; border-color:#1e3a47; color:var(--accent); font-weight:600; }
+  button.danger { color:#fca5a5; }
+  button:disabled { opacity:.45; cursor:default; }
+  .status { color:var(--dim); font-size:11.5px; min-height:16px; margin:6px 0 12px; }
+  .note { color:var(--dim2); font-size:10.5px; line-height:1.45; border-top:1px solid var(--line);
+          padding-top:10px; margin-top:12px; }
+  .warn { color:#fbbf24; font-size:11.5px; margin-bottom:10px; display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>X bookmarks archive</h1>
+  <div class="sub">Everything stays in this browser.</div>
+
+  <div class="warn" id="warn"></div>
+
+  <div class="stat">
+    <div class="n" id="count">–</div>
+    <div class="l" id="last">no capture yet</div>
+  </div>
+
+  <div class="row">
+    <button class="primary" id="start">Start capture</button>
+    <button id="stop">Stop</button>
+  </div>
+  <div class="status" id="status"></div>
+
+  <div class="row">
+    <button id="html">Build archive HTML</button>
+  </div>
+  <div class="row">
+    <button id="json">Export JSON</button>
+    <button id="csv">Export CSV</button>
+  </div>
+  <div class="row">
+    <button id="open">Open x.com/i/history</button>
+    <button id="clear" class="danger">Clear</button>
+  </div>
+
+  <div class="note">
+    Capture reads the bookmark timeline responses X itself loads while you scroll —
+    it does not touch cookies or sign requests. Pacing is ~2s per page.
+    This replays X's private web API, which their terms do not allow for automation;
+    it is a manual, one-off snapshot tool, not a crawler. Use your own account, and
+    don't run it in a loop.
+  </div>
+</div>
+<script src="lib/extract.js"></script>
+<script src="lib/classify.js"></script>
+<script src="lib/archive.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{
+  --bg:#0b0c0e; --panel:#121418; --panel2:#171a1f; --line:#23262d;
+  --fg:#e8eaed; --dim:#8b919c; --dim2:#5f6672; --accent:#7dd3fc;
+  --chip:#1b1f26;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
+  font:15px/1.55 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+.wrap{display:flex;min-height:100vh}
+
+/* sidebar */
+aside{width:250px;flex:0 0 250px;border-right:1px solid var(--line);
+  padding:22px 16px;position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--panel)}
+.brand{font-weight:650;font-size:15px;letter-spacing:-.01em;margin-bottom:2px}
+.sub{color:var(--dim2);font-size:12px;margin-bottom:20px}
+.cat{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--dim);font-size:13.5px;
+  border:1px solid transparent;user-select:none}
+.cat:hover{background:var(--panel2);color:var(--fg)}
+.cat.on{background:var(--panel2);color:var(--fg);border-color:var(--line)}
+.cat .n{font-variant-numeric:tabular-nums;color:var(--dim2);font-size:12px}
+.cat.on .n{color:var(--accent)}
+.sep{height:1px;background:var(--line);margin:14px 0}
+.toggle{display:flex;align-items:center;gap:9px;padding:7px 10px;cursor:pointer;
+  color:var(--dim);font-size:13.5px;border-radius:7px;user-select:none}
+.toggle:hover{background:var(--panel2);color:var(--fg)}
+.toggle input{accent-color:var(--accent);cursor:pointer}
+
+/* main */
+main{flex:1;min-width:0;padding:24px 30px 80px}
+header{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+h1{font-size:19px;font-weight:600;margin:0;letter-spacing:-.02em}
+input[type=search]{flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);
+  color:var(--fg);padding:9px 13px;border-radius:9px;font-size:14px;outline:none}
+input[type=search]:focus{border-color:#3b4451}
+.meta{color:var(--dim2);font-size:12.5px;margin:6px 0 20px}
+.meta b{color:var(--dim);font-weight:600}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:11px;
+  padding:14px 15px;display:flex;flex-direction:column;gap:9px;transition:border-color .12s}
+.card:hover{border-color:#333a45}
+.card .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.who{font-size:13px;font-weight:600;color:var(--fg)}
+.when{font-size:11.5px;color:var(--dim2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.txt{font-size:13.5px;color:#cfd3da;white-space:pre-wrap;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.card.open .txt{-webkit-line-clamp:unset}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:11px;padding:2px 7px;border-radius:5px;background:var(--chip);
+  color:var(--dim);border:1px solid var(--line)}
+.chip.chip-cat{color:var(--accent);border-color:#1e3a47;background:#0f1c22}
+.chip.act{color:#86efac;border-color:#1d3a2a;background:#0f1d15}
+.card .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  margin-top:auto;padding-top:4px}
+.more{font-size:11.5px;color:var(--dim2);cursor:pointer;background:none;border:0;padding:0}
+.more:hover{color:var(--accent)}
+.media{font-size:11px;color:var(--dim2)}
+.empty{color:var(--dim2);padding:40px 0;font-size:14px}
+mark{background:#3b2f00;color:#ffd76a;border-radius:2px;padding:0 1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <div class="brand">__TITLE__</div>
+  <div class="sub">__COUNT__ saved posts · __RANGE__</div>
+  <div id="nav"></div>
+  <div class="sep"></div>
+  <label class="toggle"><input type="checkbox" id="actOnly"> Actionable only</label>
+  <label class="toggle"><input type="checkbox" id="mediaOnly"> Has media</label>
+</aside>
+<main>
+  <header>
+    <h1 id="title">Everything</h1>
+    <input type="search" id="q" placeholder="Search text, author, tag…">
+  </header>
+  <div class="meta" id="meta"></div>
+  <div class="cards" id="cards"></div>
+  <div class="empty" id="empty" style="display:none">Nothing matches.</div>
+</main>
+</div>
+<script>
+const DATA = __DATA__;
+const CATS = __CATS__;
+const state = {cat:"all", q:"", act:false, media:false};
+const $ = s => document.querySelector(s);
+
+function esc(s){return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function hl(s){
+  if(!state.q) return esc(s);
+  const i = s.toLowerCase().indexOf(state.q.toLowerCase());
+  if(i<0) return esc(s);
+  return esc(s.slice(0,i))+"<mark>"+esc(s.slice(i,i+state.q.length))+"</mark>"+esc(s.slice(i+state.q.length));
+}
+function day(d){return (d||"").slice(0,10);}
+
+function counts(){
+  const c={all:DATA.length};
+  for(const it of DATA){c[it.cat]=(c[it.cat]||0)+1;}
+  return c;
+}
+function renderNav(){
+  const c=counts();
+  let h='<div class="cat on" data-c="all"><span>Everything</span><span class="n">'+c.all+'</span></div>';
+  for(const [slug,label] of CATS){
+    if(!c[slug]) continue;
+    h+='<div class="cat" data-c="'+slug+'"><span>'+label+'</span><span class="n">'+c[slug]+'</span></div>';
+  }
+  $("#nav").innerHTML=h;
+  $("#nav").querySelectorAll(".cat").forEach(el=>{
+    el.onclick=()=>{state.cat=el.dataset.c;
+      $("#nav").querySelectorAll(".cat").forEach(x=>x.classList.toggle("on",x===el));
+      const lab = el.dataset.c==="all"?"Everything":CATS.find(x=>x[0]===el.dataset.c)[1];
+      $("#title").textContent=lab; render();};
+  });
+}
+function matches(it){
+  if(state.cat!=="all" && it.cat!==state.cat) return false;
+  if(state.act && !it.actionable) return false;
+  if(state.media && !it.has_media) return false;
+  if(state.q){
+    const q=state.q.toLowerCase();
+    const hay=(it.text+" "+it.handle+" "+it.author+" "+it.tags.join(" ")).toLowerCase();
+    if(!hay.includes(q)) return false;
+  }
+  return true;
+}
+function render(){
+  const list=DATA.filter(matches);
+  $("#meta").innerHTML="<b>"+list.length+"</b> shown"+(state.q?' for “'+esc(state.q)+'”':"");
+  $("#empty").style.display=list.length?"none":"block";
+  const catLabel=Object.fromEntries(CATS);
+  let h="";
+  for(const it of list){
+    h+='<article class="card" data-i="'+it.i+'">'
+      +'<div class="top"><span class="who">@'+esc(it.handle)+'</span>'
+      +'<span class="when">'+day(it.bookmarked_at)+'</span></div>'
+      +'<div class="txt">'+hl(it.text)+'</div>'
+      +'<div class="chips"><span class="chip chip-cat">'+catLabel[it.cat]+'</span>'
+      +(it.actionable?'<span class="chip act">actionable</span>':'')
+      +it.tags.map(t=>'<span class="chip">'+esc(t)+'</span>').join("")
+      +'</div>'
+      +'<div class="foot"><button class="more">expand</button>'
+      +'<span class="media">'+(it.has_media?'📎 media':'')+' '
+      +'<a href="'+esc(it.url)+'" target="_blank" rel="noopener">open on X ↗</a></span></div>'
+      +'</article>';
+  }
+  $("#cards").innerHTML=h;
+  $("#cards").querySelectorAll(".more").forEach(b=>{
+    b.onclick=()=>{const c=b.closest(".card");c.classList.toggle("open");
+      b.textContent=c.classList.contains("open")?"collapse":"expand";};
+  });
+}
+$("#q").oninput=e=>{state.q=e.target.value.trim();render();};
+$("#actOnly").onchange=e=>{state.act=e.target.checked;render();};
+$("#mediaOnly").onchange=e=>{state.media=e.target.checked;render();};
+renderNav();render();
+</script>
+</body>
+</html>

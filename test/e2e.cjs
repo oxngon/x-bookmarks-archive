@@ -1,0 +1,135 @@
+// test/e2e.cjs — real Chromium, real extension, mock X timeline.
+// Run from the scratch dir that has puppeteer-core installed:
+//   NODE_PATH=/root/.hermes/cache/scratch/xb-test/node_modules node test/e2e.cjs
+const path = require('node:path');
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const puppeteer = require('puppeteer-core');
+
+const EXT = path.resolve(__dirname, '..', 'extension');
+const CHROME = process.env.CHROME || '/root/.hermes/tools/chromium-1254/chrome-linux64/chrome';
+const DL = process.env.DL || '/root/.hermes/cache/scratch/xb-dl';
+const PORT = 8899;
+
+function extId(p) {
+  const h = crypto.createHash('sha256').update(p).digest('hex').slice(0, 32);
+  return [...h].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let pass = 0, fail = 0;
+const ok = (c, m) => { c ? (pass++, console.log('  ok   ' + m)) : (fail++, console.log('  FAIL ' + m)); };
+
+(async () => {
+  fs.rmSync(DL, { recursive: true, force: true });
+  fs.mkdirSync(DL, { recursive: true });
+  require('./mock-x-server.cjs');
+  await sleep(300);
+
+  // The shipped manifest only matches x.com / twitter.com. For the test we load a
+  // copy whose content-script matches also include the local mock server.
+  const TESTEXT = path.join(path.dirname(DL), 'xb-ext-test');
+  fs.rmSync(TESTEXT, { recursive: true, force: true });
+  fs.cpSync(EXT, TESTEXT, { recursive: true });
+  const mfPath = path.join(TESTEXT, 'manifest.json');
+  const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
+  for (const cs of mf.content_scripts) cs.matches.push(`http://localhost:${PORT}/*`);
+  fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
+  const id = extId(TESTEXT);
+  console.log('extension id', id);
+  const browser = await puppeteer.launch({
+    executablePath: CHROME,
+    headless: 'new',
+    args: [
+      '--no-sandbox', '--disable-dev-shm-usage',
+      '--disable-extensions-except=' + TESTEXT,
+      '--load-extension=' + TESTEXT,
+    ],
+  });
+  try {
+    const mock = await browser.newPage();
+    await mock.goto(`http://localhost:${PORT}/i/history`, { waitUntil: 'domcontentloaded' });
+    await sleep(1500);
+    const feedCount = await mock.evaluate(() => document.querySelectorAll('.it').length);
+    ok(feedCount >= 60, 'mock page loaded initial page (' + feedCount + ' items)');
+
+    const popup = await browser.newPage();
+    const perr = [];
+    popup.on('pageerror', (e) => perr.push(e.message));
+    await popup.goto(`chrome-extension://${id}/popup.html`, { waitUntil: 'load' });
+    ok((await popup.title()) === 'X bookmarks archive', 'popup loads as an extension page');
+
+    const client = await popup.createCDPSession();
+    await client.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
+
+    await mock.bringToFront();
+    await popup.evaluate(() => document.querySelector('#start').click());
+
+    // wait for the capture to finish (driver stops after 4 stalls of 2.2s)
+    let status = '', count = 0;
+    for (let i = 0; i < 90; i++) {
+      await sleep(1000);
+      status = await popup.evaluate(() => document.querySelector('#status').textContent);
+      count = Number(await popup.evaluate(() => document.querySelector('#count').textContent));
+      if (status.startsWith('done')) break;
+    }
+    console.log('  status:', status);
+    ok(status.startsWith('done'), 'capture reported done');
+    ok(count === 707, 'captured 707 bookmarks (got ' + count + ')');
+    ok(perr.length === 0, 'no popup errors: ' + perr.join(' | '));
+
+    // exports
+    await popup.evaluate(() => document.querySelector('#html').click());
+    for (let i = 0; i < 30 && !fs.existsSync(path.join(DL, 'bookmarks.html')); i++) await sleep(500);
+    const htmlPath = path.join(DL, 'bookmarks.html');
+    ok(fs.existsSync(htmlPath), 'bookmarks.html downloaded');
+    if (fs.existsSync(htmlPath)) {
+      const html = fs.readFileSync(htmlPath, 'utf8');
+      ok((html.match(/"tweet_id":/g) || []).length === 707, 'html embeds 707 records');
+      const v = await browser.newPage();
+      await v.goto('file://' + htmlPath, { waitUntil: 'load' });
+      const meta = await v.evaluate(() => document.querySelector('#meta').textContent);
+      const cards = await v.evaluate(() => document.querySelectorAll('.card').length);
+      ok(meta.startsWith('707') && cards === 707, 'archive renders 707 cards (' + meta + ')');
+      // category nav + filters work
+      const nav = await v.evaluate(() => document.querySelectorAll('#nav .cat').length);
+      ok(nav > 5, 'category nav rendered (' + nav + ' entries)');
+      await v.evaluate(() => { const i = document.querySelector('#q'); i.value = 'bitcoin'; i.dispatchEvent(new Event('input')); });
+      const filtered = await v.evaluate(() => document.querySelectorAll('.card').length);
+      ok(filtered > 0 && filtered < 707, 'search filters (' + filtered + ' hits for "bitcoin")');
+      await v.close();
+    }
+
+    await popup.evaluate(() => document.querySelector('#json').click());
+    for (let i = 0; i < 20 && !fs.existsSync(path.join(DL, 'bookmarks.json')); i++) await sleep(500);
+    const jp = path.join(DL, 'bookmarks.json');
+    ok(fs.existsSync(jp), 'bookmarks.json downloaded');
+    if (fs.existsSync(jp)) {
+      const arr = JSON.parse(fs.readFileSync(jp, 'utf8'));
+      ok(Array.isArray(arr) && arr.length === 707, 'json has 707 records (' + (arr.length) + ')');
+      ok(arr.every((r) => r.tweet_id && r.url && r.bookmarked_at), 'json records have id/url/bookmarked_at');
+    }
+
+    await popup.evaluate(() => document.querySelector('#csv').click());
+    for (let i = 0; i < 20 && !fs.existsSync(path.join(DL, 'bookmarks.csv')); i++) await sleep(500);
+    const cp = path.join(DL, 'bookmarks.csv');
+    ok(fs.existsSync(cp), 'bookmarks.csv downloaded');
+    if (fs.existsSync(cp)) {
+      const csv = fs.readFileSync(cp, 'utf8');
+      const rows = (csv.match(/https:\/\/x\.com\/[^/]+\/status\/\d+/g) || []).length;
+      ok(rows === 707, 'csv has 707 tweet urls (' + rows + ')');
+    }
+
+    // second run must be idempotent: nothing added
+    const before = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
+    await mock.bringToFront();
+    await popup.evaluate(() => document.querySelector('#start').click());
+    for (let i = 0; i < 60; i++) { await sleep(1000); const s = await popup.evaluate(() => document.querySelector('#status').textContent); if (s.startsWith('done')) break; }
+    const after = await popup.evaluate(() => Number(document.querySelector('#count').textContent));
+    ok(before === after && after === 707, 're-capture is idempotent (' + before + ' → ' + after + ')');
+  } finally {
+    await browser.close();
+  }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });
