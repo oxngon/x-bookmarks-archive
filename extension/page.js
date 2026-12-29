@@ -11,7 +11,10 @@
   window.__xbHooked = true;
 
   const POST = (msg) => window.postMessage(Object.assign({ __xb: 1 }, msg), '*');
-  const BOOKMARK_RE = /\/graphql\/[^/]+\/(Bookmarks|BookmarkSearchTimeline|BookmarksTimeline)\b/i;
+  // Any GraphQL operation whose name mentions Bookmark: Bookmarks, BookmarkSearchTimeline,
+  // BookmarksTimeline, BookmarkFolderTimeline, … The query id in front of it rotates, so
+  // matching the operation name is the part that stays stable.
+  const BOOKMARK_RE = /\/graphql\/[^/]+\/[A-Za-z]*Bookmark[A-Za-z]*/i;
   const END_RE = /you.?re all caught up|you have reached the end|end of your bookmarks|no more bookmarks/i;
 
   // ---------- capture ----------
